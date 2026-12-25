@@ -226,4 +226,51 @@ class GameSystemsUnitTest {
         assertTrue(intro.text(isFa = true).contains("الی"))
         assertTrue(intro.text(isFa = false).contains("Lily"))
     }
+
+    @Test
+    fun physicsHeadTrackingHandMotionAndInteractiveAnimationsWorkCorrectly() {
+        val engine = GameEngine {}
+        engine.startNewGame(startChapter = 1)
+
+        // 1. Grounded physics acceleration & friction damping + camera roll
+        engine.inputMoveY = 1.0f
+        engine.inputMoveX = 0.8f
+        repeat(10) { engine.update(0.03f) }
+        val speedWhilePushing = kotlin.math.sqrt(engine.velX * engine.velX + engine.velZ * engine.velZ)
+        assertTrue("Expected Lily velocity to accelerate smoothly", speedWhilePushing > 1.2f)
+        assertTrue("Expected subtle strafe camera roll", kotlin.math.abs(engine.cameraRollDeg) > 0.4f)
+
+        engine.inputMoveY = 0f
+        engine.inputMoveX = 0f
+        repeat(35) { engine.update(0.03f) }
+        assertEquals("Expected friction damping to stop velocity X", 0f, engine.velX, 0.05f)
+        assertEquals("Expected friction damping to stop velocity Z", 0f, engine.velZ, 0.05f)
+
+        // 2. First-person hand sway inertia & reach/turn animation
+        engine.applyLookDelta(45f, -20f)
+        assertTrue("Expected hand sway yaw inertia", kotlin.math.abs(engine.handSwayYaw) > 0.01f)
+        engine.onBedroomPuzzleSolved()
+        assertEquals(com.example.game.world.HandActionKind.TURN_LOCK, engine.handActionKind)
+        assertTrue("Expected hand reach animation to start", engine.handReachProgress > 0f)
+        repeat(30) { engine.update(0.03f) }
+        assertTrue("Expected brass lockbox lid to swing fully open", engine.bedroomBoxOpenProgress >= 0.99f)
+        assertEquals("Expected hand action to finish cleanly", 0f, engine.handReachProgress, 0.001f)
+
+        // 3. Mabel head tracking turns smoothly toward Lily in Bedroom
+        assertTrue("Expected Mabel head yaw tracking toward Lily", kotlin.math.abs(engine.mabelHeadYawOffsetDeg) > 2.0f)
+
+        // 4. All 7 hollow wardrobes exist and animate doors smoothly
+        assertEquals(7, engine.world.wardrobes.size)
+        val bedWardrobe = engine.world.wardrobes["hiding_bedroom_wardrobe"]
+        assertNotNull(bedWardrobe)
+        bedWardrobe!!.openProgress = 0.95f
+        bedWardrobe.targetOpen = 0.14f
+        repeat(20) { engine.update(0.03f) }
+        assertEquals("Expected wardrobe doors to close smoothly to peek slit", 0.14f, bedWardrobe.openProgress, 0.03f)
+
+        // 5. Library books depress smoothly when puzzle solved
+        engine.onLibraryPuzzleSolved()
+        repeat(25) { engine.update(0.03f) }
+        assertTrue("Expected library books to depress into lectern", engine.libraryBooksPressedProgress >= 0.99f)
+    }
 }

@@ -1,18 +1,22 @@
 package com.example.game.graphics
 
+import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.game.model.HudSnapshot
 import com.example.game.model.InteractableType
+import com.example.game.model.StoryFlag
 import com.example.game.model.Vec3
 import com.example.game.world.GameEngine
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 class HorrorGLRenderer(
+    private val context: Context,
     private val engine: GameEngine,
     private val onHudUpdated: (HudSnapshot) -> Unit
 ) : GLSurfaceView.Renderer {
@@ -43,7 +47,7 @@ class HorrorGLRenderer(
         GLES30.glCullFace(GLES30.GL_BACK)
 
         shader.compile()
-        textures.loadAll()
+        textures.loadAll(context)
         cubeMesh = UnitCubeMesh()
         sphereMesh = UnitSphereMesh(stacks = 12, slices = 18)
         cylinderMesh = UnitCylinderMesh(segments = 16)
@@ -79,7 +83,7 @@ class HorrorGLRenderer(
 
         GLES30.glUseProgram(shader.programId)
 
-        // Setup First-Person Camera View Matrix
+        // Setup First-Person Camera View Matrix with physical strafe/turn roll tilt
         val camPos = engine.cameraPosition()
         val yaw = engine.cameraYaw()
         val pitch = engine.cameraPitch()
@@ -87,11 +91,18 @@ class HorrorGLRenderer(
         val lookY = sin(pitch)
         val lookZ = cos(yaw) * cos(pitch)
 
+        val rollRad = Math.toRadians(engine.cameraRollDeg.toDouble()).toFloat()
+        val rightX = -cos(yaw)
+        val rightZ = sin(yaw)
+        val upX = rightX * sin(rollRad)
+        val upY = cos(rollRad)
+        val upZ = rightZ * sin(rollRad)
+
         Matrix.setLookAtM(
             viewMatrix, 0,
             camPos.x, camPos.y, camPos.z,
             camPos.x + lookX, camPos.y + lookY, camPos.z + lookZ,
-            0f, 1f, 0f
+            upX, upY, upZ
         )
         Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
@@ -112,11 +123,11 @@ class HorrorGLRenderer(
         // Dynamically bind the 3 closest manor point lights to the player camera
         bindClosestThreeLights(camPos, flicker)
 
-        // 1. Render Static Architecture & Multi-Part Furniture (with Z-range frustum culling for 60 FPS across 62m manor)
+        // 1. Render Static Architecture, Framed Paintings & Multi-Part Furniture
         val isMabelVision = engine.isMabelControlled
         for (box in engine.world.staticBoxes) {
             if (box.onlyInMabelVision && !isMabelVision) continue
-            val dz = kotlin.math.abs(box.cz - camPos.z)
+            val dz = abs(box.cz - camPos.z)
             if (dz > 28f + box.sz * 0.5f) continue
 
             drawShape(
@@ -132,9 +143,9 @@ class HorrorGLRenderer(
             )
         }
 
-        // 2. Render Dynamic Swinging Doors across all 5 chapter thresholds
+        // 2. Render Dynamic Swinging Doors + Twisting Brass Lever Handles across all 5 chapter thresholds
         for (door in engine.world.doors.values) {
-            if (kotlin.math.abs(door.hingePos.z - camPos.z) > 26f) continue
+            if (abs(door.hingePos.z - camPos.z) > 26f) continue
             val angleDeg = -door.openProgress * 96f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y + door.height * 0.5f, door.hingePos.z)
@@ -143,43 +154,208 @@ class HorrorGLRenderer(
             Matrix.scaleM(modelMatrix, 0, door.width, door.height, door.thickness)
             drawWithMatrix(MeshShape.CUBE, modelMatrix, door.texture, 1f, 1f, 1f, 1f, 1f, 0f, 0f)
 
-            // Brass sphere doorknob
+            // Brass doorknob spindle + twisting latch lever
+            val twistDeg = door.handleTurnProgress * 46f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y + 1.08f, door.hingePos.z)
             Matrix.rotateM(modelMatrix, 0, angleDeg, 0f, 1f, 0f)
             Matrix.translateM(modelMatrix, 0, door.width - 0.18f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.11f, 0.11f, 0.24f)
-            drawWithMatrix(MeshShape.SPHERE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1f, 1f, 1f, 0.18f, 0.15f)
+            Matrix.scaleM(modelMatrix, 0, 0.10f, 0.10f, 0.24f)
+            drawWithMatrix(MeshShape.SPHERE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1f, 1f, 1f, 0.18f, 0.18f)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y + 1.08f, door.hingePos.z)
+            Matrix.rotateM(modelMatrix, 0, angleDeg, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, door.width - 0.18f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, twistDeg, 0f, 0f, 1f)
+            Matrix.translateM(modelMatrix, 0, -0.07f, 0f, 0f)
+            Matrix.scaleM(modelMatrix, 0, 0.17f, 0.038f, 0.28f)
+            drawWithMatrix(MeshShape.CUBE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.94f, 0.78f, 0.16f, 0.22f)
         }
 
-        // 3. Render Interactive Collectible Props
+        // 3. Render Swinging Hinged Double Doors on all 7 Hollow Wardrobes / Lockers
+        renderWardrobeDoors(camPos)
+
+        // 4. Render Animated Physical Interactive 3D Props (Lockbox, Phonograph, Library Books, Breaker Lever)
+        renderAnimatedInteractiveProps(camPos)
+
+        // 5. Render Collectible Props (Flashlight, Notes, Batteries, Fuses, Keys)
         renderInteractableProps(camPos)
 
-        // 4. Render 6 Antique Porcelain Dolls in Chapter 5 Doll Room
+        // 6. Render 6 Antique Porcelain Dolls in Chapter 5 Doll Room (subtly turning heads toward Lily)
         if (camPos.z in 36f..56f) {
-            characterRenderer.renderWorkshopDolls(engine.world.antiqueDolls, engine.elapsedTime)
+            characterRenderer.renderWorkshopDolls(engine.world.antiqueDolls, engine.lilyPos, engine.elapsedTime)
         }
 
-        // 5. Render High-Detail Articulated 3D Mabel Doll (when not possessing her)
-        if (!engine.isMabelControlled && kotlin.math.abs(engine.mabelPos.z - camPos.z) < 26f) {
+        // 7. Render High-Detail Articulated 3D Mabel Doll with Real-Time Head Tracking
+        if (!engine.isMabelControlled && abs(engine.mabelPos.z - camPos.z) < 26f) {
             characterRenderer.renderMabelDoll(engine)
         }
 
-        // 6. Render High-Detail 2.85m Articulated THE WATCHER
-        if (engine.watcherAI.isActive && kotlin.math.abs(engine.watcherAI.position.z - camPos.z) < 28f) {
+        // 8. Render High-Detail 2.85m Articulated THE WATCHER with Head Tracking & Chase Lunge
+        if (engine.watcherAI.isActive && abs(engine.watcherAI.position.z - camPos.z) < 28f) {
             characterRenderer.renderWatcherEntity(engine)
         }
 
-        // 7. Render Lily's First-Person Hand & Tapered Brass Flashlight
-        if (!engine.isMabelControlled && !engine.isHiding && engine.hasFlashlight) {
-            characterRenderer.renderFirstPersonFlashlight(
+        // 9. Render Lily's Articulated First-Person Hands (Right Flashlight + Left Reaching Hand) & Lower Body
+        if (!engine.isMabelControlled && !engine.isHiding) {
+            characterRenderer.renderFirstPersonHandsAndBody(
+                engine = engine,
                 camPos = camPos,
                 yaw = yaw,
-                pitch = pitch,
-                headBobPhase = engine.headBobPhase,
-                walkSpeedFactor = engine.walkSpeedFactor,
-                flashlightOn = engine.flashlightOn
+                pitch = pitch
             )
+        }
+    }
+
+    private fun renderWardrobeDoors(camPos: Vec3) {
+        val doorHeight = 2.38f
+        val doorThickness = 0.065f
+        for (w in engine.world.wardrobes.values) {
+            val midZ = (w.minZ + w.maxZ) * 0.5f
+            if (abs(midZ - camPos.z) > 26f) continue
+
+            val frontX = if (w.facingDirX > 0f) w.maxX - 0.03f else w.minX + 0.03f
+            val leafWidth = ((w.maxZ - w.minZ) - 0.14f) * 0.5f
+            val southHingeZ = w.minZ + 0.07f
+            val northHingeZ = w.maxZ - 0.07f
+
+            val southAngle = w.facingDirX * w.openProgress * 98f
+            val northAngle = -w.facingDirX * w.openProgress * 98f
+
+            // South Door Leaf
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, frontX, doorHeight * 0.5f + 0.02f, southHingeZ)
+            Matrix.rotateM(modelMatrix, 0, southAngle, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0f, 0f, leafWidth * 0.5f)
+            Matrix.scaleM(modelMatrix, 0, doorThickness, doorHeight, leafWidth)
+            drawWithMatrix(MeshShape.CUBE, modelMatrix, w.texture, 1f, 1f, 0.92f, 0.88f, 0.84f, 0f, 0.08f)
+
+            // South Brass Handle
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, frontX, 1.18f, southHingeZ)
+            Matrix.rotateM(modelMatrix, 0, southAngle, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, w.facingDirX * 0.055f, 0f, leafWidth - 0.08f)
+            Matrix.scaleM(modelMatrix, 0, 0.055f, 0.14f, 0.055f)
+            drawWithMatrix(MeshShape.SPHERE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.92f, 0.76f, 0.16f, 0.25f)
+
+            // North Door Leaf
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, frontX, doorHeight * 0.5f + 0.02f, northHingeZ)
+            Matrix.rotateM(modelMatrix, 0, northAngle, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0f, 0f, -leafWidth * 0.5f)
+            Matrix.scaleM(modelMatrix, 0, doorThickness, doorHeight, leafWidth)
+            drawWithMatrix(MeshShape.CUBE, modelMatrix, w.texture, 1f, 1f, 0.92f, 0.88f, 0.84f, 0f, 0.08f)
+
+            // North Brass Handle
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, frontX, 1.18f, northHingeZ)
+            Matrix.rotateM(modelMatrix, 0, northAngle, 0f, 1f, 0f)
+            Matrix.translateM(modelMatrix, 0, w.facingDirX * 0.055f, 0f, -(leafWidth - 0.08f))
+            Matrix.scaleM(modelMatrix, 0, 0.055f, 0.14f, 0.055f)
+            drawWithMatrix(MeshShape.SPHERE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.92f, 0.76f, 0.16f, 0.25f)
+        }
+    }
+
+    private fun renderAnimatedInteractiveProps(camPos: Vec3) {
+        val pulse = 0.18f + 0.12f * sin(engine.elapsedTime * 3.6f)
+
+        // A. CHAPTER 1: Ornate Hinged Brass Puzzle Lockbox on Bedroom Desk (4.18, 0.84, 0.58)
+        if (abs(0.58f - camPos.z) < 20f) {
+            val bx = 4.18f
+            val by = 0.84f
+            val bz = 0.58f
+            val isSolved = StoryFlag.SOLVED_BOX_PUZZLE in engine.storyFlags
+            // Base body
+            drawShape(MeshShape.CUBE, bx, by + 0.075f, bz, 0.34f, 0.15f, 0.26f, 0f, TextureId.BRASS_METAL, 1f, 1f, 0.92f, 0.84f, 0.68f, if (isSolved) 0.12f else pulse + 0.14f, 0.24f)
+            // Front combination lock dial plate (facing -X toward Lily)
+            drawShape(MeshShape.CUBE, bx - 0.175f, by + 0.085f, bz, 0.025f, 0.075f, 0.14f, 0f, TextureId.OAK_FURNITURE, 1f, 1f, 0.95f, 0.86f, 0.65f, 0.18f, 0.2f)
+            // Velvet interior lining visible as lid swings open!
+            if (engine.bedroomBoxOpenProgress > 0.05f) {
+                drawShape(MeshShape.CUBE, bx, by + 0.145f, bz, 0.29f, 0.02f, 0.21f, 0f, TextureId.CRIMSON_FABRIC, 1f, 1f, 1f, 0.9f, 0.9f, 0.24f, 0.1f)
+            }
+            // Hinged Brass Lid pivoted along East (+X) edge, swinging open up to 108 deg!
+            val lidAngle = -engine.bedroomBoxOpenProgress * 108f
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, bx + 0.17f, by + 0.15f, bz)
+            Matrix.rotateM(modelMatrix, 0, lidAngle, 0f, 0f, 1f)
+            Matrix.translateM(modelMatrix, 0, -0.17f, 0.025f, 0f)
+            Matrix.scaleM(modelMatrix, 0, 0.35f, 0.05f, 0.27f)
+            drawWithMatrix(MeshShape.CUBE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.90f, 0.72f, if (isSolved) 0.14f else pulse + 0.18f, 0.28f)
+        }
+
+        // B. CHAPTER 3: Animated Library Brass Phonograph (0.90, 0.84, 25.85)
+        if (abs(25.85f - camPos.z) < 22f) {
+            val px = 0.90f
+            val py = 0.84f
+            val pz = 25.85f
+            val vib = if (engine.isPhonographPlaying) sin(engine.elapsedTime * 32f) * 2.2f else 0f
+            // Oak wooden base cabinet
+            drawShape(MeshShape.CUBE, px, py + 0.11f, pz, 0.42f, 0.22f, 0.42f, 0f, TextureId.OAK_FURNITURE, 1f, 1f, 0.94f, 0.86f, 0.78f, 0.06f, 0.15f)
+            // Rotating vinyl platter
+            drawShape(MeshShape.CYLINDER, px, py + 0.24f, pz, 0.30f, 0.03f, 0.30f, engine.phonographSpinAngle, TextureId.WATCHER_SHADOW, 1f, 1f, 0.9f, 0.9f, 0.95f, if (engine.isPhonographPlaying) 0.22f else 0.06f, 0.30f)
+            // Brass center spindle & tonearm
+            drawShape(MeshShape.CYLINDER, px, py + 0.27f, pz, 0.04f, 0.06f, 0.04f, engine.phonographSpinAngle, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.9f, 0.7f, 0.22f, 0.3f)
+            // Curved horn stem + flared brass cone horn
+            drawShape(MeshShape.CYLINDER, px + 0.12f, py + 0.36f, pz + 0.08f, 0.06f, 0.28f, 0.06f, 0f, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.9f, 0.7f, 0.15f, 0.28f)
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, px + 0.02f, py + 0.56f, pz - 0.05f)
+            Matrix.rotateM(modelMatrix, 0, -28f, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, 62f + vib, 1f, 0f, 0f)
+            Matrix.scaleM(modelMatrix, 0, 0.38f, 0.44f, 0.38f)
+            drawWithMatrix(MeshShape.CONE, modelMatrix, TextureId.BRASS_METAL, 1f, 1f, 1.0f, 0.90f, 0.68f, if (engine.isPhonographPlaying) 0.28f else 0.14f, 0.35f)
+        }
+
+        // C. CHAPTER 3: Animated Arcane Library Books on Lectern (-1.45, 1.05, 28.8)
+        if (abs(28.8f - camPos.z) < 22f) {
+            val press = engine.libraryBooksPressedProgress * 0.085f
+            val bookGlow = if (StoryFlag.SOLVED_LIBRARY_PUZZLE in engine.storyFlags) 0.42f else pulse + 0.12f
+            drawShape(MeshShape.CUBE, -1.66f, 1.13f - press, 28.80f, 0.16f, 0.16f, 0.28f, 0f, TextureId.CRIMSON_FABRIC, 1f, 1f, 1.05f, 0.9f, 0.9f, bookGlow, 0.22f)
+            drawShape(MeshShape.CUBE, -1.45f, 1.13f - press * 0.85f, 28.80f, 0.16f, 0.16f, 0.28f, 0f, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.92f, 0.74f, bookGlow, 0.25f)
+            drawShape(MeshShape.CUBE, -1.24f, 1.13f - press * 1.1f, 28.80f, 0.16f, 0.16f, 0.28f, 0f, TextureId.PORCELAIN, 1f, 1f, 0.88f, 0.90f, 0.96f, bookGlow, 0.25f)
+        }
+
+        // D. CHAPTER 4: Animated Basement Electrical Fuse Breaker & Lever (2.25, 1.60, 41.66)
+        if (abs(41.66f - camPos.z) < 24f) {
+            val powered = StoryFlag.RESTORED_BASEMENT_POWER in engine.storyFlags
+            val hasFuse1 = "item_fuse_1" in engine.inventory || powered
+            val hasFuse2 = "item_fuse_2" in engine.inventory || powered
+
+            // Two ceramic fuse sockets & glowing installed fuses
+            if (hasFuse1) {
+                drawShape(MeshShape.CYLINDER, 1.98f, 1.56f, 41.64f, 0.08f, 0.22f, 0.08f, 0f, TextureId.PORCELAIN, 1f, 1f, 0.78f, 0.98f, 1f, if (powered) 0.85f else 0.35f, 0.3f)
+            }
+            if (hasFuse2) {
+                drawShape(MeshShape.CYLINDER, 2.22f, 1.56f, 41.64f, 0.08f, 0.22f, 0.08f, 0f, TextureId.PORCELAIN, 1f, 1f, 0.78f, 0.98f, 1f, if (powered) 0.85f else 0.35f, 0.3f)
+            }
+
+            // Status Indicator Bulb (dim red when unpowered -> bright warm green/amber when powered)
+            drawShape(
+                MeshShape.SPHERE, 2.25f, 2.02f, 41.64f, 0.11f, 0.11f, 0.10f, 0f,
+                TextureId.PORCELAIN, 1f, 1f,
+                if (powered) 0.45f else 1.0f,
+                if (powered) 1.0f else 0.25f,
+                if (powered) 0.55f else 0.20f,
+                emissive = if (powered) 1.45f else 0.55f + 0.25f * sin(engine.elapsedTime * 4f),
+                rim = 0.25f
+            )
+
+            // Heavy Iron Breaker Lever pivoting down 82 deg when power is restored!
+            val leverPitch = -42f + engine.fuseLeverProgress * 84f
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, 2.55f, 1.58f, 41.66f)
+            Matrix.rotateM(modelMatrix, 0, leverPitch, 1f, 0f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0f, 0f, -0.18f)
+            Matrix.scaleM(modelMatrix, 0, 0.055f, 0.055f, 0.36f)
+            drawWithMatrix(MeshShape.CUBE, modelMatrix, TextureId.RUSTED_METAL, 1f, 1f, 0.85f, 0.82f, 0.80f, 0.12f, 0.25f)
+
+            // Crimson insulated grip handle on lever tip
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, 2.55f, 1.58f, 41.66f)
+            Matrix.rotateM(modelMatrix, 0, leverPitch, 1f, 0f, 0f)
+            Matrix.translateM(modelMatrix, 0, 0f, 0f, -0.35f)
+            Matrix.scaleM(modelMatrix, 0, 0.14f, 0.08f, 0.08f)
+            drawWithMatrix(MeshShape.CYLINDER, modelMatrix, TextureId.CRIMSON_FABRIC, 1f, 1f, 1.1f, 0.9f, 0.9f, 0.25f, 0.25f)
         }
     }
 
@@ -208,16 +384,13 @@ class HorrorGLRenderer(
         val pulse = 0.22f + 0.16f * sin(engine.elapsedTime * 3.8f)
         for (obj in engine.world.interactables.values) {
             if (!obj.isActive) continue
-            if (kotlin.math.abs(obj.position.z - camPos.z) > 24f) continue
+            if (abs(obj.position.z - camPos.z) > 24f) continue
             when (obj.type) {
                 InteractableType.FLASHLIGHT -> {
                     drawShape(MeshShape.CYLINDER, obj.position.x, obj.position.y, obj.position.z, 0.08f, 0.30f, 0.08f, 25f, TextureId.BRASS_METAL, 1f, 1f, 1f, 1f, 1f, pulse + 0.25f, 0.2f)
                 }
                 InteractableType.NOTE -> {
                     drawShape(MeshShape.CUBE, obj.position.x, obj.position.y, obj.position.z, 0.30f, 0.025f, 0.38f, 12f, TextureId.PARCHMENT, 1f, 1f, 1f, 1f, 1f, pulse + 0.20f, 0f)
-                }
-                InteractableType.PUZZLE_BOX -> {
-                    drawShape(MeshShape.CUBE, obj.position.x, obj.position.y, obj.position.z, 0.38f, 0.22f, 0.28f, -6f, TextureId.BRASS_METAL, 1f, 1f, 0.92f, 0.86f, 0.74f, pulse + 0.16f, 0.2f)
                 }
                 InteractableType.BATTERY -> {
                     drawShape(MeshShape.CYLINDER, obj.position.x, obj.position.y, obj.position.z, 0.09f, 0.17f, 0.09f, 0f, TextureId.BRASS_METAL, 1f, 1f, 1f, 0.92f, 0.55f, pulse + 0.24f, 0.25f)
@@ -282,3 +455,4 @@ class HorrorGLRenderer(
         }
     }
 }
+

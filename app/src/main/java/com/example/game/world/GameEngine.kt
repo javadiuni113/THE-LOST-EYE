@@ -44,6 +44,14 @@ enum class SoundEffect {
     WATCHER_STING
 }
 
+enum class HandActionKind {
+    NONE,
+    REACH_PICKUP,
+    TURN_LOCK,
+    PULL_LEVER,
+    OPEN_DOOR
+}
+
 class GameEngine(
     private val onUiEvent: (GameUiEvent) -> Unit
 ) {
@@ -81,6 +89,43 @@ class GameEngine(
     var headBobPhase: Float = 0f
         private set
     var walkSpeedFactor: Float = 0f
+        private set
+
+    // Grounded movement physics, camera roll & first-person hand motion
+    var velX: Float = 0f
+        private set
+    var velZ: Float = 0f
+        private set
+    var cameraRollDeg: Float = 0f
+        private set
+    var handSwayYaw: Float = 0f
+        private set
+    var handSwayPitch: Float = 0f
+        private set
+    var handReachProgress: Float = 0f
+        private set
+    var handActionKind: HandActionKind = HandActionKind.NONE
+        private set
+    private var lookTurnRateAccum: Float = 0f
+
+    // Real-time articulated head tracking for Mabel & The Watcher
+    var mabelHeadYawOffsetDeg: Float = 0f
+        private set
+    var mabelHeadPitchDeg: Float = 0f
+        private set
+    var watcherHeadYawOffsetDeg: Float = 0f
+        private set
+
+    // Physical 3D interactive prop animations
+    var bedroomBoxOpenProgress: Float = 0f
+        private set
+    var libraryBooksPressedProgress: Float = 0f
+        private set
+    var phonographSpinAngle: Float = 0f
+        private set
+    var isPhonographPlaying: Boolean = false
+        private set
+    var fuseLeverProgress: Float = 0f
         private set
 
     // Flashlight controller
@@ -146,6 +191,22 @@ class GameEngine(
         mabelPos = world.mabelDefaultPos
         mabelYaw = 0.25f
         mabelUnpromptedTurnDone = false
+        velX = 0f
+        velZ = 0f
+        cameraRollDeg = 0f
+        handSwayYaw = 0f
+        handSwayPitch = 0f
+        handReachProgress = 0f
+        handActionKind = HandActionKind.NONE
+        lookTurnRateAccum = 0f
+        mabelHeadYawOffsetDeg = 0f
+        mabelHeadPitchDeg = 0f
+        watcherHeadYawOffsetDeg = 0f
+        bedroomBoxOpenProgress = 0f
+        libraryBooksPressedProgress = 0f
+        phonographSpinAngle = 0f
+        isPhonographPlaying = false
+        fuseLeverProgress = 0f
         watcherAI.configureZone(world.hallwayZone, active = false)
 
         fun unlockDoorImmediate(doorId: String, interactId: String) {
@@ -174,6 +235,7 @@ class GameEngine(
             )
             deactivateInteractable("item_flashlight")
             deactivateInteractable("puzzle_bedroom_box")
+            bedroomBoxOpenProgress = 1f
             unlockDoorImmediate(VerticalSliceLevelBuilder.BEDROOM_DOOR_ID, "interact_door_bedroom")
         }
         if (ch >= 3) {
@@ -184,6 +246,7 @@ class GameEngine(
         if (ch >= 4) {
             storyFlags.addAll(listOf(StoryFlag.SOLVED_LIBRARY_PUZZLE, StoryFlag.UNLOCKED_BASEMENT_DOOR))
             deactivateInteractable("puzzle_library_books")
+            libraryBooksPressedProgress = 1f
             unlockDoorImmediate(VerticalSliceLevelBuilder.BASEMENT_DOOR_ID, "interact_door_basement")
         }
         if (ch >= 5) {
@@ -191,6 +254,7 @@ class GameEngine(
             deactivateInteractable("item_fuse_1")
             deactivateInteractable("item_fuse_2")
             deactivateInteractable("obj_fuse_panel")
+            fuseLeverProgress = 1f
             unlockDoorImmediate(VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID, "interact_door_doll_room")
             mabelPos = world.mabelDollRoomPos
             mabelYaw = PI.toFloat()
@@ -282,6 +346,18 @@ class GameEngine(
         isCaught = false
         isSliceCompleted = StoryFlag.GAME_COMPLETED in storyFlags
         isPaused = false
+        velX = 0f
+        velZ = 0f
+        cameraRollDeg = 0f
+        handSwayYaw = 0f
+        handSwayPitch = 0f
+        handReachProgress = 0f
+        handActionKind = HandActionKind.NONE
+        lookTurnRateAccum = 0f
+        bedroomBoxOpenProgress = if (StoryFlag.SOLVED_BOX_PUZZLE in storyFlags) 1f else 0f
+        libraryBooksPressedProgress = if (StoryFlag.SOLVED_LIBRARY_PUZZLE in storyFlags) 1f else 0f
+        isPhonographPlaying = StoryFlag.HEARD_LIBRARY_RECORDING in storyFlags
+        fuseLeverProgress = if (StoryFlag.RESTORED_BASEMENT_POWER in storyFlags) 1f else 0f
 
         // Sync world state from flags & inventory
         if (hasFlashlight) deactivateInteractable("item_flashlight")
@@ -352,13 +428,25 @@ class GameEngine(
         if (isPaused || isCaught || isSliceCompleted) return
         val sens = 0.0042f * settings.cameraSensitivity
         val ySign = if (settings.invertY) -1f else 1f
+        val dYaw = deltaX * sens
+        val dPitch = deltaY * sens * ySign
         if (isMabelControlled) {
-            mabelYaw -= deltaX * sens
-            mabelEyePitch = (mabelEyePitch - deltaY * sens * ySign).coerceIn(-0.95f, 0.85f)
+            mabelYaw -= dYaw
+            mabelEyePitch = (mabelEyePitch - dPitch).coerceIn(-0.95f, 0.85f)
         } else {
-            lilyYaw -= deltaX * sens
-            lilyPitch = (lilyPitch - deltaY * sens * ySign).coerceIn(-1.15f, 1.05f)
+            lilyYaw -= dYaw
+            lilyPitch = (lilyPitch - dPitch).coerceIn(-1.15f, 1.05f)
+            // Physical hand inertia lag & subtle turn roll
+            handSwayYaw = (handSwayYaw + dYaw * 0.45f).coerceIn(-0.14f, 0.14f)
+            handSwayPitch = (handSwayPitch + dPitch * 0.35f).coerceIn(-0.10f, 0.10f)
+            lookTurnRateAccum = (lookTurnRateAccum + dYaw * 2.5f).coerceIn(-1.4f, 1.4f)
         }
+    }
+
+    fun triggerHandAction(kind: HandActionKind) {
+        if (isMabelControlled) return
+        handActionKind = kind
+        handReachProgress = 0.01f
     }
 
     fun toggleFlashlight() {
@@ -408,6 +496,8 @@ class GameEngine(
     private fun enterMabelPossession() {
         isMabelControlled = true
         isCrouching = false
+        velX = 0f
+        velZ = 0f
         mabelPos = world.mabelVentSpawnPos
         mabelYaw = -(PI.toFloat() / 2f) // Facing -X into the crawl vent
         mabelEyePitch = -0.05f
@@ -419,6 +509,8 @@ class GameEngine(
     fun exitMabelPossession() {
         if (!isMabelControlled) return
         isMabelControlled = false
+        velX = 0f
+        velZ = 0f
         lilyPos = world.lilyVentReturnPos
         mabelPos = Vec3(-2.35f, 0f, 11.75f)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
@@ -438,6 +530,7 @@ class GameEngine(
                 flashlightOn = true
                 storyFlags.add(StoryFlag.FOUND_FLASHLIGHT)
                 deactivateInteractable(target.id)
+                triggerHandAction(HandActionKind.REACH_PICKUP)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.TriggerHaptic)
                 showToast(tr("چراغ‌قوه برنجی برداشته شد. اکنون اتاق روشن‌تر است.", "Picked up the brass flashlight. The room grows clearer."))
@@ -446,6 +539,7 @@ class GameEngine(
 
             InteractableType.MIRROR -> {
                 storyFlags.add(StoryFlag.SAW_MIRROR_BANDAGE)
+                triggerHandAction(HandActionKind.REACH_PICKUP)
                 onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.mirrorReflectionDialogue))
             }
 
@@ -470,27 +564,33 @@ class GameEngine(
                     "note_basement_truth" -> storyFlags.add(StoryFlag.READ_BASEMENT_TRUTH)
                     "note_doll_room_past" -> storyFlags.add(StoryFlag.READ_DOLL_ROOM_NOTE)
                 }
+                triggerHandAction(HandActionKind.REACH_PICKUP)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.OpenNote(note))
             }
 
             InteractableType.PUZZLE_BOX -> {
+                triggerHandAction(HandActionKind.TURN_LOCK)
                 onUiEvent(GameUiEvent.OpenBedroomPuzzle)
             }
 
             InteractableType.AUDIO_RECORDER -> {
                 storyFlags.add(StoryFlag.HEARD_LIBRARY_RECORDING)
+                isPhonographPlaying = true
+                triggerHandAction(HandActionKind.TURN_LOCK)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
                 onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.libraryPhonographDialogue()))
             }
 
             InteractableType.LIBRARY_PUZZLE -> {
+                triggerHandAction(HandActionKind.REACH_PICKUP)
                 onUiEvent(GameUiEvent.OpenLibraryPuzzle)
             }
 
             InteractableType.FUSE_ITEM -> {
                 inventory.add(target.id)
                 deactivateInteractable(target.id)
+                triggerHandAction(HandActionKind.REACH_PICKUP)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.TriggerHaptic)
                 val fuseCount = listOf("item_fuse_1", "item_fuse_2").count { it in inventory }
@@ -505,6 +605,7 @@ class GameEngine(
             InteractableType.FUSE_PANEL -> {
                 val hasBothFuses = "item_fuse_1" in inventory && "item_fuse_2" in inventory
                 if (!hasBothFuses) {
+                    triggerHandAction(HandActionKind.PULL_LEVER)
                     onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_LOCKED))
                     val count = listOf("item_fuse_1", "item_fuse_2").count { it in inventory }
                     showToast(
@@ -519,8 +620,12 @@ class GameEngine(
                     inventory.add("power_restored")
                     storyFlags.add(StoryFlag.RESTORED_BASEMENT_POWER)
                     deactivateInteractable(target.id)
+                    triggerHandAction(HandActionKind.PULL_LEVER)
                     // Unlock Doll Room door immediately and summon The Watcher into the Basement!
-                    world.doors[VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID]?.isUnlocked = true
+                    world.doors[VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID]?.apply {
+                        isUnlocked = true
+                        handleTurnProgress = 1f
+                    }
                     deactivateInteractable("interact_door_doll_room")
                     storyFlags.add(StoryFlag.UNLOCKED_DOLL_ROOM_DOOR)
                     watcherAI.configureZone(world.basementZone, active = true)
@@ -544,6 +649,7 @@ class GameEngine(
             }
 
             InteractableType.MANOR_EXIT -> {
+                triggerHandAction(HandActionKind.OPEN_DOOR)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
                 val hasTruthClues = StoryFlag.READ_BASEMENT_TRUTH in storyFlags && StoryFlag.READ_DOLL_ROOM_NOTE in storyFlags
                 onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.finalManorExitDialogue(hasTruthClues)))
@@ -552,6 +658,7 @@ class GameEngine(
             InteractableType.BATTERY -> {
                 flashlightBattery = (flashlightBattery + 0.55f).coerceAtMost(1.0f)
                 deactivateInteractable(target.id)
+                triggerHandAction(HandActionKind.REACH_PICKUP)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.TriggerHaptic)
                 showToast(tr("باتری یدکی جایگزین شد.", "Spare battery installed."))
@@ -592,6 +699,7 @@ class GameEngine(
         storyFlags.add(StoryFlag.SOLVED_BOX_PUZZLE)
         inventory.add("key_bedroom")
         deactivateInteractable("puzzle_bedroom_box")
+        triggerHandAction(HandActionKind.TURN_LOCK)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
         onUiEvent(GameUiEvent.TriggerHaptic)
         showToast(tr("قفل جعبه باز شد! کلید بلوطی اتاق خواب را برداشتی.", "Lockbox opened! You obtained the Bedroom Oak Key."))
@@ -603,6 +711,7 @@ class GameEngine(
         storyFlags.add(StoryFlag.SOLVED_LIBRARY_PUZZLE)
         inventory.add("key_basement")
         deactivateInteractable("puzzle_library_books")
+        triggerHandAction(HandActionKind.PULL_LEVER)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
         onUiEvent(GameUiEvent.TriggerHaptic)
         showToast(tr("کتاب‌های نمادین به حرکت درآمدند! کلید آهنی زیرزمین را برداشتی.", "The arcane tomes shift! You obtained the Iron Basement Key."))
@@ -649,6 +758,8 @@ class GameEngine(
 
         val required = door.requiredKeyId
         if (required !in inventory) {
+            door.handleTurnProgress = 0.65f
+            triggerHandAction(HandActionKind.OPEN_DOOR)
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_LOCKED))
             val msg = when (doorId) {
                 VerticalSliceLevelBuilder.BEDROOM_DOOR_ID ->
@@ -667,6 +778,8 @@ class GameEngine(
         }
 
         door.isUnlocked = true
+        door.handleTurnProgress = 1.0f
+        triggerHandAction(HandActionKind.TURN_LOCK)
         deactivateInteractable(target.id)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_UNLOCK))
         onUiEvent(GameUiEvent.TriggerHaptic)
@@ -715,9 +828,17 @@ class GameEngine(
         val inside = spot.hidingInsidePos ?: return
         isHiding = true
         activeHidingSpot = spot
+        velX = 0f
+        velZ = 0f
         lilyPos = inside
         lilyYaw = spot.hidingLookYaw
         lilyPitch = 0f
+        // Swing hollow wardrobe doors open as Lily steps in, then close smoothly to a peek slit!
+        world.wardrobes[spot.id]?.apply {
+            openProgress = 0.96f
+            targetOpen = 0.14f
+        }
+        triggerHandAction(HandActionKind.OPEN_DOOR)
         if (watcherAI.isActive && watcherDangerLevel > 0.25f) {
             storyFlags.add(StoryFlag.HID_FROM_WATCHER)
         }
@@ -729,9 +850,18 @@ class GameEngine(
         val spot = activeHidingSpot
         isHiding = false
         activeHidingSpot = null
+        velX = 0f
+        velZ = 0f
         if (spot?.hidingExitPos != null) {
             lilyPos = spot.hidingExitPos
         }
+        spot?.id?.let { id ->
+            world.wardrobes[id]?.apply {
+                openProgress = 0.96f
+                targetOpen = 0f
+            }
+        }
+        triggerHandAction(HandActionKind.OPEN_DOOR)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.HIDE_RUSTLE))
     }
 
@@ -750,14 +880,62 @@ class GameEngine(
 
         if (isPaused || isCaught || isSliceCompleted) return
 
-        // Animate unlocked doors swinging smoothly open
+        // 1. Animate unlocked doors swinging smoothly open & doorknob twist returning
         world.doors.values.forEach { door ->
+            if (door.handleTurnProgress > 0f) {
+                door.handleTurnProgress = (door.handleTurnProgress - dt * 2.4f).coerceAtLeast(0f)
+            }
             if (door.isUnlocked && door.openProgress < 1f) {
                 door.openProgress = (door.openProgress + dt * 1.45f).coerceAtMost(1f)
             }
         }
 
-        // Subtle eerie Mabel unprompted head turn when Lily looks away in bedroom
+        // 2. Animate hinged double doors on all 7 wardrobes/lockers
+        world.wardrobes.values.forEach { w ->
+            val diff = w.targetOpen - w.openProgress
+            if (kotlin.math.abs(diff) > 0.004f) {
+                val step = dt * 2.8f
+                w.openProgress = if (kotlin.math.abs(diff) <= step) w.targetOpen else w.openProgress + kotlin.math.sign(diff) * step
+            }
+        }
+
+        // 3. Animate physical interactive 3D props (lockbox lid, library books, phonograph, breaker lever)
+        if (StoryFlag.SOLVED_BOX_PUZZLE in storyFlags && bedroomBoxOpenProgress < 1f) {
+            bedroomBoxOpenProgress = (bedroomBoxOpenProgress + dt * 1.85f).coerceAtMost(1f)
+        }
+        if (StoryFlag.SOLVED_LIBRARY_PUZZLE in storyFlags && libraryBooksPressedProgress < 1f) {
+            libraryBooksPressedProgress = (libraryBooksPressedProgress + dt * 1.9f).coerceAtMost(1f)
+        }
+        if (isPhonographPlaying) {
+            phonographSpinAngle = (phonographSpinAngle + dt * 115f) % 360f
+        }
+        if (StoryFlag.RESTORED_BASEMENT_POWER in storyFlags && fuseLeverProgress < 1f) {
+            fuseLeverProgress = (fuseLeverProgress + dt * 2.2f).coerceAtMost(1f)
+        }
+
+        // 4. First-person hand sway inertia, reach interaction animation & camera roll
+        val swayDamp = (1f - dt * 9.5f).coerceIn(0f, 1f)
+        handSwayYaw *= swayDamp
+        handSwayPitch *= swayDamp
+        lookTurnRateAccum *= swayDamp
+        if (handReachProgress > 0f) {
+            handReachProgress += dt * 2.15f
+            if (handReachProgress >= 1f) {
+                handReachProgress = 0f
+                handActionKind = HandActionKind.NONE
+            }
+        }
+        val targetRoll = if (isHiding || isMabelControlled) {
+            0f
+        } else {
+            (-inputMoveX * 2.1f - lookTurnRateAccum * 1.25f).coerceIn(-3.0f, 3.0f)
+        }
+        cameraRollDeg += (targetRoll - cameraRollDeg) * minOf(1f, dt * 8f)
+
+        // 5. Real-time articulated head-tracking for Mabel & The Watcher
+        updateCharacterHeadTracking(dt)
+
+        // Subtle eerie Mabel unprompted body turn when Lily looks away in bedroom
         if (!isMabelControlled && currentChapterId == 1 && StoryFlag.MET_MABEL in storyFlags && !mabelUnpromptedTurnDone) {
             val toMabelX = mabelPos.x - lilyPos.x
             val toMabelZ = mabelPos.z - lilyPos.z
@@ -855,42 +1033,112 @@ class GameEngine(
         }
     }
 
+    private fun updateCharacterHeadTracking(dt: Float) {
+        val trackRate = minOf(1f, dt * 5.8f)
+        // Mabel turns her porcelain head smoothly to follow Lily's eyes when nearby
+        if (!isMabelControlled) {
+            val dx = lilyPos.x - mabelPos.x
+            val dz = lilyPos.z - mabelPos.z
+            val distXZ = sqrt(dx * dx + dz * dz)
+            if (distXZ in 0.25f..8.5f) {
+                val desiredYaw = atan2(dx, dz)
+                val deltaYawRad = normalizeAngleRad(desiredYaw - mabelYaw)
+                val targetYawDeg = Math.toDegrees(deltaYawRad.toDouble()).toFloat().coerceIn(-58f, 58f)
+                val dy = currentEyeHeight - (mabelPos.y + 0.54f)
+                val targetPitchDeg = (-Math.toDegrees(atan2(dy.toDouble(), distXZ.toDouble())).toFloat()).coerceIn(-22f, 18f)
+                mabelHeadYawOffsetDeg += (targetYawDeg - mabelHeadYawOffsetDeg) * trackRate
+                mabelHeadPitchDeg += (targetPitchDeg - mabelHeadPitchDeg) * trackRate
+            } else {
+                mabelHeadYawOffsetDeg += (0f - mabelHeadYawOffsetDeg) * trackRate
+                mabelHeadPitchDeg += (0f - mabelHeadPitchDeg) * trackRate
+            }
+        }
+
+        // The Watcher turns its gaunt head toward Lily during alert/chase states
+        val watcherTrackTarget = if (
+            watcherAI.isActive &&
+            watcherAI.state in setOf(
+                com.example.game.model.WatcherState.SUSPICIOUS,
+                com.example.game.model.WatcherState.INVESTIGATE,
+                com.example.game.model.WatcherState.CHASE
+            )
+        ) {
+            val wdx = lilyPos.x - watcherAI.position.x
+            val wdz = lilyPos.z - watcherAI.position.z
+            val desired = atan2(wdx, wdz)
+            val delta = normalizeAngleRad(desired - watcherAI.yaw)
+            Math.toDegrees(delta.toDouble()).toFloat().coerceIn(-44f, 44f)
+        } else {
+            0f
+        }
+        watcherHeadYawOffsetDeg += (watcherTrackTarget - watcherHeadYawOffsetDeg) * minOf(1f, dt * 6.5f)
+    }
+
+    private fun normalizeAngleRad(angle: Float): Float {
+        var a = angle
+        val twoPi = (2.0 * PI).toFloat()
+        while (a > PI) a -= twoPi
+        while (a < -PI) a += twoPi
+        return a
+    }
+
     private fun updateLilyMovement(dt: Float, colliders: List<AABB>) {
         val targetEyeY = if (isCrouching) LILY_CROUCH_EYE_Y else LILY_STAND_EYE_Y
         currentEyeHeight += (targetEyeY - currentEyeHeight) * minOf(1f, dt * 8f)
 
         val mag = sqrt(inputMoveX * inputMoveX + inputMoveY * inputMoveY)
-        if (mag < 0.06f) {
-            walkSpeedFactor = 0f
-            stamina = (stamina + dt * 0.22f).coerceAtMost(1f)
-            return
-        }
-
-        val normX = inputMoveX / maxOf(mag, 1f)
-        val normY = inputMoveY / maxOf(mag, 1f)
-        val canRun = inputRunning && !isCrouching && stamina > 0.08f
-        val speed = when {
+        val isInputActive = mag >= 0.06f
+        val canRun = isInputActive && inputRunning && !isCrouching && stamina > 0.08f
+        val maxSpeed = when {
             canRun -> LILY_RUN_SPEED
             isCrouching -> LILY_CROUCH_SPEED
             else -> LILY_WALK_SPEED
         }
 
-        if (canRun) {
-            stamina = (stamina - dt * 0.25f).coerceAtLeast(0f)
+        val targetVx: Float
+        val targetVz: Float
+        if (isInputActive) {
+            val normX = inputMoveX / maxOf(mag, 1f)
+            val normY = inputMoveY / maxOf(mag, 1f)
+            val sinY = sin(lilyYaw)
+            val cosY = cos(lilyYaw)
+            targetVx = (sinY * normY - cosY * normX) * maxSpeed
+            targetVz = (cosY * normY + sinY * normX) * maxSpeed
+            if (canRun) {
+                stamina = (stamina - dt * 0.25f).coerceAtLeast(0f)
+            } else {
+                stamina = (stamina + dt * 0.18f).coerceAtMost(1f)
+            }
         } else {
-            stamina = (stamina + dt * 0.18f).coerceAtMost(1f)
+            targetVx = 0f
+            targetVz = 0f
+            stamina = (stamina + dt * 0.22f).coerceAtMost(1f)
         }
 
-        val sinY = sin(lilyYaw)
-        val cosY = cos(lilyYaw)
-        val moveWorldX = (sinY * normY - cosY * normX) * speed * dt
-        val moveWorldZ = (cosY * normY + sinY * normX) * speed * dt
+        // Grounded acceleration when pushing joystick, natural friction damping when stopping
+        val accelRate = if (isInputActive) 13.5f else 10.5f
+        val blend = minOf(1f, dt * accelRate)
+        velX += (targetVx - velX) * blend
+        velZ += (targetVz - velZ) * blend
+        if (!isInputActive && kotlin.math.abs(velX) < 0.02f) velX = 0f
+        if (!isInputActive && kotlin.math.abs(velZ) < 0.02f) velZ = 0f
 
-        lilyPos = moveWithSlidingCollision(lilyPos, moveWorldX, moveWorldZ, LILY_RADIUS, colliders, isMabel = false)
+        val horizSpeed = sqrt(velX * velX + velZ * velZ)
+        if (horizSpeed < 0.02f) {
+            walkSpeedFactor = 0f
+            return
+        }
 
-        walkSpeedFactor = (speed / LILY_RUN_SPEED).coerceIn(0.2f, 1f)
-        headBobPhase += dt * (if (canRun) 11.5f else 7.2f)
-        lilyStepAccum += dt * speed
+        val prev = lilyPos
+        val next = moveWithSlidingCollision(prev, velX * dt, velZ * dt, LILY_RADIUS, colliders, isMabel = false)
+        // Kill velocity along blocked wall axis so player slides crisply without sticky rebound
+        if (kotlin.math.abs(next.x - prev.x) < kotlin.math.abs(velX * dt) * 0.25f) velX = 0f
+        if (kotlin.math.abs(next.z - prev.z) < kotlin.math.abs(velZ * dt) * 0.25f) velZ = 0f
+        lilyPos = next
+
+        walkSpeedFactor = (horizSpeed / LILY_RUN_SPEED).coerceIn(0.08f, 1f)
+        headBobPhase += dt * (if (canRun) 11.5f else 7.2f) * (horizSpeed / maxOf(maxSpeed, 0.5f)).coerceIn(0.35f, 1.1f)
+        lilyStepAccum += dt * horizSpeed
         if (lilyStepAccum >= 1.15f) {
             lilyStepAccum = 0f
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.FOOTSTEP_LILY))
@@ -1150,6 +1398,8 @@ class GameEngine(
         val fresh = VerticalSliceLevelBuilder.build()
         world.doors.clear()
         world.doors.putAll(fresh.doors)
+        world.wardrobes.clear()
+        world.wardrobes.putAll(fresh.wardrobes)
         world.interactables.clear()
         world.interactables.putAll(fresh.interactables)
     }

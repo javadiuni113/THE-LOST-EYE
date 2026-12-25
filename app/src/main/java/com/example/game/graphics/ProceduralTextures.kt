@@ -1,15 +1,19 @@
 package com.example.game.graphics
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.Shader
 import android.opengl.GLES30
 import android.opengl.GLUtils
+import com.example.R
 import kotlin.math.sin
 
 enum class TextureId {
@@ -33,16 +37,22 @@ enum class TextureId {
     RUSTED_METAL,
     FUSE_PANEL,
     GRAND_EXIT_DOOR,
-    LILY_SKIN
+    LILY_SKIN,
+    // Real high-resolution Gothic artworks loaded from res/drawable
+    ART_LILY,
+    ART_MABEL,
+    ART_WATCHER,
+    ART_HALLWAY,
+    ART_EYE_SEAL
 }
 
 class ProceduralTextureBank {
     private val textureHandles = mutableMapOf<TextureId, Int>()
 
-    fun loadAll() {
+    fun loadAll(context: Context? = null) {
         release()
         TextureId.entries.forEach { id ->
-            val bmp = generateBitmap(id)
+            val bmp = loadOrGenerateBitmap(context, id)
             val handle = uploadBitmap(bmp)
             bmp.recycle()
             textureHandles[id] = handle
@@ -74,6 +84,70 @@ class ProceduralTextureBank {
         return texId
     }
 
+    private fun decodeDrawableScaled(context: Context, resId: Int, targetSize: Int = 512): Bitmap? {
+        return runCatching {
+            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val raw = BitmapFactory.decodeResource(context.resources, resId, opts) ?: return null
+            if (raw.width == targetSize && raw.height == targetSize) {
+                raw
+            } else {
+                val scaled = Bitmap.createScaledBitmap(raw, targetSize, targetSize, true)
+                raw.recycle()
+                scaled
+            }
+        }.getOrNull()
+    }
+
+    private fun loadOrGenerateBitmap(context: Context?, id: TextureId): Bitmap {
+        if (context != null) {
+            val directResId: Int? = when (id) {
+                TextureId.WALLPAPER -> R.drawable.tex_victorian_wallpaper_1798233119537
+                TextureId.WOOD_FLOOR, TextureId.OAK_FURNITURE -> R.drawable.tex_aged_oak_wood_1798233120081
+                TextureId.BOOKSHELF -> R.drawable.tex_gothic_bookshelf_1798233153185
+                TextureId.BASEMENT_STONE -> R.drawable.tex_basement_stone_1798233154423
+                TextureId.ART_LILY -> R.drawable.img_char_lily_1798020597343
+                TextureId.ART_MABEL -> R.drawable.img_char_mabel_1798020598171
+                TextureId.ART_WATCHER -> R.drawable.img_char_watcher_1798020599113
+                TextureId.ART_HALLWAY -> R.drawable.img_menu_hallway_1798020597209
+                TextureId.ART_EYE_SEAL -> R.drawable.img_app_icon_eye_1798020594786
+                else -> null
+            }
+            if (directResId != null) {
+                decodeDrawableScaled(context, directResId, 512)?.let { return it }
+            }
+            // Special eerie composite: Lily's actual portrait faintly reflected behind smoky cracked mirror glass!
+            if (id == TextureId.MIRROR_GLASS) {
+                decodeDrawableScaled(context, R.drawable.img_char_lily_1798020597343, 512)?.let { lilyBmp ->
+                    val out = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(out)
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                    c.drawColor(Color.rgb(34, 42, 48))
+                    p.alpha = 155
+                    c.drawBitmap(lilyBmp, null, Rect(0, 0, 512, 512), p)
+                    lilyBmp.recycle()
+                    // Glass sheen & cracks
+                    p.alpha = 255
+                    p.shader = LinearGradient(
+                        0f, 0f, 512f, 512f,
+                        Color.argb(120, 128, 146, 158),
+                        Color.argb(145, 22, 28, 36),
+                        Shader.TileMode.CLAMP
+                    )
+                    c.drawRect(0f, 0f, 512f, 512f, p)
+                    p.shader = null
+                    p.color = Color.argb(215, 230, 238, 245)
+                    p.strokeWidth = 3f
+                    c.drawLine(360f, 32f, 250f, 238f, p)
+                    c.drawLine(250f, 238f, 385f, 382f, p)
+                    c.drawLine(250f, 238f, 118f, 325f, p)
+                    c.drawLine(250f, 238f, 224f, 476f, p)
+                    return out
+                }
+            }
+        }
+        return generateBitmap(id)
+    }
+
     private fun generateBitmap(id: TextureId): Bitmap {
         val size = 512
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -81,7 +155,7 @@ class ProceduralTextureBank {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
         when (id) {
-            TextureId.WALLPAPER -> {
+            TextureId.WALLPAPER, TextureId.ART_HALLWAY -> {
                 c.drawColor(Color.rgb(52, 44, 48))
                 // Victorian damask stripes
                 p.color = Color.rgb(38, 32, 37)
@@ -457,6 +531,13 @@ class ProceduralTextureBank {
                 c.drawColor(Color.rgb(218, 190, 174))
                 p.color = Color.argb(40, 178, 142, 128)
                 c.drawRect(0f, 0f, size.toFloat(), 96f, p)
+            }
+
+            TextureId.ART_LILY,
+            TextureId.ART_MABEL,
+            TextureId.ART_WATCHER,
+            TextureId.ART_EYE_SEAL -> {
+                c.drawColor(Color.rgb(34, 24, 28))
             }
         }
         return bmp

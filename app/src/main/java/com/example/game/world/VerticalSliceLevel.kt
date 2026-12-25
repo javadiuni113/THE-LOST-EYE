@@ -19,7 +19,21 @@ data class DoorState(
     val requiredKeyId: String,
     val texture: TextureId = TextureId.OAK_FURNITURE,
     var isUnlocked: Boolean = false,
-    var openProgress: Float = 0f // 0 = closed, 1 = fully swung open
+    var openProgress: Float = 0f, // 0 = closed, 1 = fully swung open
+    var handleTurnProgress: Float = 0f // 0..1 physical brass doorknob twist animation
+)
+
+data class WardrobeState(
+    val id: String,
+    val interactableId: String,
+    val minX: Float,
+    val minZ: Float,
+    val maxX: Float,
+    val maxZ: Float,
+    val facingDirX: Float, // +1 opens toward +X, -1 opens toward -X
+    val texture: TextureId = TextureId.OAK_FURNITURE,
+    var openProgress: Float = 0f, // 0 = closed, 1 = wide open
+    var targetOpen: Float = 0f
 )
 
 data class ManorLight(
@@ -51,6 +65,7 @@ data class VerticalSliceWorldData(
     val staticBoxes: List<RenderBox>,
     val staticColliders: List<AABB>,
     val doors: MutableMap<String, DoorState>,
+    val wardrobes: MutableMap<String, WardrobeState>,
     val interactables: MutableMap<String, InteractableObject>,
     val lights: List<ManorLight>,
     val antiqueDolls: List<AntiqueDollProp>,
@@ -83,6 +98,7 @@ object VerticalSliceLevelBuilder {
         val colliders = mutableListOf<AABB>()
         val lights = mutableListOf<ManorLight>()
         val antiqueDolls = mutableListOf<AntiqueDollProp>()
+        val wardrobes = mutableMapOf<String, WardrobeState>()
 
         fun addBox(
             id: String,
@@ -164,16 +180,52 @@ object VerticalSliceLevelBuilder {
             }
         }
 
-        fun addDetailedWardrobe(id: String, minX: Float, minZ: Float, maxX: Float, maxZ: Float, facingDirX: Float) {
-            // Main oak body
-            addBox(id, minX, 0f, minZ, maxX, 2.45f, maxZ, TextureId.OAK_FURNITURE, uvScaleX = 1.2f, uvScaleY = 1.6f)
-            // Carved crown molding at top
-            addBox("${id}_crown", minX - 0.06f, 2.45f, minZ - 0.06f, maxX + 0.06f, 2.62f, maxZ + 0.06f, TextureId.OAK_FURNITURE, addCollider = false, tintR = 0.85f, tintG = 0.80f, tintB = 0.75f)
-            // Brass handles on front face
-            val handleX = if (facingDirX < 0f) minX - 0.04f else maxX + 0.04f
-            val midZ = (minZ + maxZ) * 0.5f
-            addBox("${id}_knob1", handleX - 0.03f, 1.15f, midZ - 0.14f, handleX + 0.03f, 1.27f, midZ - 0.08f, TextureId.BRASS_METAL, MeshShape.SPHERE, addCollider = false, emissive = 0.12f)
-            addBox("${id}_knob2", handleX - 0.03f, 1.15f, midZ + 0.08f, handleX + 0.03f, 1.27f, midZ + 0.14f, TextureId.BRASS_METAL, MeshShape.SPHERE, addCollider = false, emissive = 0.12f)
+        fun addDetailedWardrobe(
+            id: String,
+            interactableId: String,
+            minX: Float, minZ: Float, maxX: Float, maxZ: Float,
+            facingDirX: Float,
+            tex: TextureId = TextureId.OAK_FURNITURE
+        ) {
+            // Hollow interior cabinet (back, sides, top, bottom) so Lily actually sits INSIDE while swinging double doors open/close!
+            val wallT = 0.08f
+            val backMinX = if (facingDirX < 0f) maxX - wallT else minX
+            val backMaxX = if (facingDirX < 0f) maxX else minX + wallT
+            addBox("${id}_back", backMinX, 0f, minZ, backMaxX, 2.45f, maxZ, tex, addCollider = false, tintR = 0.72f, tintG = 0.70f, tintB = 0.68f)
+            addBox("${id}_side_s", minX, 0f, minZ, maxX, 2.45f, minZ + wallT, tex, addCollider = false)
+            addBox("${id}_side_n", minX, 0f, maxZ - wallT, maxX, 2.45f, maxZ, tex, addCollider = false)
+            addBox("${id}_top", minX - 0.05f, 2.42f, minZ - 0.05f, maxX + 0.05f, 2.60f, maxZ + 0.05f, tex, addCollider = false, tintR = 0.85f, tintG = 0.80f, tintB = 0.75f)
+            // Solid collider footprint for outside navigation
+            colliders.add(AABB(minX, 0f, minZ, maxX, 2.55f, maxZ, id = id))
+            wardrobes[interactableId] = WardrobeState(
+                id = id,
+                interactableId = interactableId,
+                minX = minX,
+                minZ = minZ,
+                maxX = maxX,
+                maxZ = maxZ,
+                facingDirX = facingDirX,
+                texture = tex
+            )
+        }
+
+        fun addFramedPainting(
+            id: String,
+            wallX: Float,
+            centerY: Float,
+            centerZ: Float,
+            halfWidthZ: Float,
+            halfHeightY: Float,
+            facingDirX: Float,
+            artTex: TextureId,
+            emissive: Float = 0.08f
+        ) {
+            val frameMinX = if (facingDirX > 0f) wallX else wallX - 0.08f
+            val frameMaxX = if (facingDirX > 0f) wallX + 0.08f else wallX
+            addBox("${id}_frame", frameMinX, centerY - halfHeightY - 0.09f, centerZ - halfWidthZ - 0.09f, frameMaxX, centerY + halfHeightY + 0.09f, centerZ + halfWidthZ + 0.09f, TextureId.OAK_FURNITURE, addCollider = false, tintR = 0.82f, tintG = 0.70f, tintB = 0.50f)
+            val artMinX = if (facingDirX > 0f) wallX + 0.08f else wallX - 0.105f
+            val artMaxX = if (facingDirX > 0f) wallX + 0.105f else wallX - 0.08f
+            addBox("${id}_canvas", artMinX, centerY - halfHeightY, centerZ - halfWidthZ, artMaxX, centerY + halfHeightY, centerZ + halfWidthZ, artTex, addCollider = false, emissive = emissive)
         }
 
         fun addTableWithLegs(id: String, minX: Float, minZ: Float, maxX: Float, maxZ: Float, topY: Float, tex: TextureId = TextureId.OAK_FURNITURE) {
@@ -245,8 +297,11 @@ object VerticalSliceLevelBuilder {
         addBox("mabel_chair_back", 0.65f, 0.54f, -4.05f, 1.55f, 1.48f, -3.94f, TextureId.OAK_FURNITURE, addCollider = false)
         addBox("mabel_chair_cushion", 0.72f, 0.54f, -3.92f, 1.48f, 0.62f, -3.22f, TextureId.CRIMSON_FABRIC, addCollider = false)
 
-        // Grand Bedroom Wardrobe (Hiding Spot, East-South)
-        addDetailedWardrobe("bed_wardrobe", 3.85f, -4.65f, 4.88f, -2.95f, facingDirX = -1f)
+        // Grand Bedroom Wardrobe (Animated Hiding Spot, East-South)
+        addDetailedWardrobe("bed_wardrobe", "hiding_bedroom_wardrobe", 3.85f, -4.65f, 4.88f, -2.95f, facingDirX = -1f)
+        // Framed Gothic Manor Painting above Bedroom South Wall
+        addBox("bed_painting_frame", -0.65f, 1.55f, -4.95f, 0.85f, 2.85f, -4.86f, TextureId.OAK_FURNITURE, addCollider = false, tintR = 0.82f, tintG = 0.70f, tintB = 0.50f)
+        addBox("bed_painting_art", -0.55f, 1.65f, -4.86f, 0.75f, 2.75f, -4.83f, TextureId.ART_HALLWAY, addCollider = false, emissive = 0.09f)
 
         // Ornate Writing Desk (East-North — holds Diary Note & Brass Puzzle Box)
         addTableWithLegs("bed_desk", 3.65f, -0.95f, 4.88f, 1.25f, 0.82f)
@@ -294,11 +349,17 @@ object VerticalSliceLevelBuilder {
         addBox("hall_sconce2_globe", -2.70f, 2.46f, 17.45f, -2.52f, 2.64f, 17.63f, TextureId.PORCELAIN, MeshShape.SPHERE, addCollider = false, emissive = 1.2f)
         lights.add(ManorLight(Vec3(-2.35f, 2.55f, 17.54f), 0.84f, 0.64f, 0.42f, flickers = true))
 
+        // Framed Gothic Artworks along the Grand Hallway
+        addFramedPainting("hall_art_1", -2.80f, 1.90f, 4.7f, 0.65f, 0.82f, facingDirX = 1f, artTex = TextureId.ART_MABEL, emissive = 0.10f)
+        addFramedPainting("hall_art_2", 2.80f, 1.92f, 11.4f, 0.72f, 0.88f, facingDirX = -1f, artTex = TextureId.ART_WATCHER, emissive = 0.09f)
+        addFramedPainting("hall_art_3", -2.80f, 1.90f, 15.2f, 0.78f, 0.68f, facingDirX = 1f, artTex = TextureId.ART_HALLWAY, emissive = 0.10f)
+        addFramedPainting("hall_art_4", 2.80f, 1.90f, 18.2f, 0.62f, 0.82f, facingDirX = -1f, artTex = TextureId.ART_LILY, emissive = 0.10f)
+
         // Hallway Console Table (East side — holds Mabel Origin Note)
         addTableWithLegs("hall_console", 1.85f, 4.3f, 2.72f, 5.75f, 0.86f)
-        // Hallway Hiding Wardrobes
-        addDetailedWardrobe("hall_wardrobe_west", -2.75f, 6.45f, -1.78f, 7.85f, facingDirX = 1f)
-        addDetailedWardrobe("hall_wardrobe_east", 1.78f, 13.85f, 2.75f, 15.25f, facingDirX = -1f)
+        // Hallway Hiding Wardrobes (Animated Double Doors)
+        addDetailedWardrobe("hall_wardrobe_west", "hiding_hall_west", -2.75f, 6.45f, -1.78f, 7.85f, facingDirX = 1f)
+        addDetailedWardrobe("hall_wardrobe_east", "hiding_hall_east", 1.78f, 13.85f, 2.75f, 15.25f, facingDirX = -1f)
         // Hallway Side Stool (West-North — holds Spare Battery)
         addTableWithLegs("hall_stool", -2.65f, 17.8f, -1.95f, 18.5f, 0.64f)
 
@@ -337,16 +398,11 @@ object VerticalSliceLevelBuilder {
         addBox("lib_aisle_west", -3.4f, 0f, 24.4f, -2.65f, 3.1f, 27.6f, TextureId.BOOKSHELF, uvScaleX = 1.6f, uvScaleY = 1.8f)
         addBox("lib_aisle_east", 2.65f, 0f, 24.4f, 3.4f, 3.1f, 27.6f, TextureId.BOOKSHELF, uvScaleX = 1.6f, uvScaleY = 1.8f)
 
-        // Central Library Study Desk (holds Librarian Ledger & Brass Phonograph)
+        // Central Library Study Desk (holds Librarian Ledger & Animated Brass Phonograph)
         addTableWithLegs("lib_study_desk", -1.45f, 25.1f, 1.45f, 26.7f, 0.84f)
-        // Antique Brass Phonograph on East side of Study Desk
-        addBox("phono_box", 0.65f, 0.84f, 25.6f, 1.15f, 1.14f, 26.1f, TextureId.OAK_FURNITURE, addCollider = false)
-        addBox("phono_horn", 0.72f, 1.14f, 25.65f, 1.12f, 1.62f, 26.05f, TextureId.BRASS_METAL, MeshShape.CONE, addCollider = false, emissive = 0.16f)
-        // Arcane Book Symbol Lectern (North-West of Study Desk)
+        // Arcane Book Symbol Lectern base (3 interactive books & glowing eye seal rendered dynamically in HorrorGLRenderer)
         addBox("lib_lectern_base", -1.85f, 0f, 28.4f, -1.05f, 1.05f, 29.2f, TextureId.OAK_FURNITURE)
-        addBox("lib_lectern_book1", -1.78f, 1.05f, 28.6f, -1.56f, 1.16f, 29.02f, TextureId.CRIMSON_FABRIC, addCollider = false, emissive = 0.22f)
-        addBox("lib_lectern_book2", -1.52f, 1.05f, 28.6f, -1.30f, 1.16f, 29.02f, TextureId.BRASS_METAL, addCollider = false, emissive = 0.22f)
-        addBox("lib_lectern_book3", -1.26f, 1.05f, 28.6f, -1.06f, 1.16f, 29.02f, TextureId.PORCELAIN, addCollider = false, emissive = 0.22f)
+        addBox("lib_eye_seal", -1.75f, 0.45f, 28.36f, -1.15f, 0.95f, 28.41f, TextureId.ART_EYE_SEAL, addCollider = false, emissive = 0.25f)
 
         addChandelier("lib_chandelier", 0f, 4.0f, 26.0f)
         lights.add(ManorLight(Vec3(0f, 3.1f, 26.0f), 0.92f, 0.74f, 0.45f, flickers = false))
@@ -390,9 +446,9 @@ object VerticalSliceLevelBuilder {
         // Main Electrical Fuse Breaker Panel (North-East wall)
         addBox("base_fuse_panel", 1.75f, 1.05f, 41.68f, 2.75f, 2.15f, 41.94f, TextureId.FUSE_PANEL, addCollider = false, emissive = 0.18f)
 
-        // Basement Metal Hiding Lockers (2 Stealth Spots)
-        addDetailedWardrobe("base_locker_west", -5.85f, 35.0f, -4.90f, 36.2f, facingDirX = 1f)
-        addDetailedWardrobe("base_locker_east", 4.90f, 39.5f, 5.85f, 40.7f, facingDirX = -1f)
+        // Basement Metal Hiding Lockers (2 Animated Stealth Spots)
+        addDetailedWardrobe("base_locker_west", "hiding_basement_west", -5.85f, 35.0f, -4.90f, 36.2f, facingDirX = 1f, tex = TextureId.RUSTED_METAL)
+        addDetailedWardrobe("base_locker_east", "hiding_basement_east", 4.90f, 39.5f, 5.85f, 40.7f, facingDirX = -1f, tex = TextureId.RUSTED_METAL)
 
         // Cold Industrial Flickering Basement Lights
         lights.add(ManorLight(Vec3(0f, 3.05f, 35.5f), 0.62f, 0.72f, 0.78f, flickers = true))
@@ -425,6 +481,9 @@ object VerticalSliceLevelBuilder {
 
         // Dollmaker's Workbench (South-West — holds Doll Room Journal)
         addTableWithLegs("doll_workbench", -3.9f, 42.6f, -2.0f, 43.6f, 0.84f)
+        // Framed Portraits of Mabel & Lily watching over the Doll Room
+        addFramedPainting("doll_art_mabel", -5.45f, 2.25f, 47.0f, 0.72f, 0.90f, facingDirX = 1f, artTex = TextureId.ART_MABEL, emissive = 0.14f)
+        addFramedPainting("doll_art_lily", 5.45f, 2.25f, 47.0f, 0.72f, 0.90f, facingDirX = -1f, artTex = TextureId.ART_LILY, emissive = 0.14f)
         // Central Velvet Pedestal where Mabel confronts Lily
         addBox("doll_pedestal_base", -0.65f, 0f, 46.75f, 0.65f, 0.68f, 48.05f, TextureId.OAK_FURNITURE, MeshShape.CYLINDER)
         addBox("doll_pedestal_velvet", -0.58f, 0.68f, 46.82f, 0.58f, 0.76f, 47.98f, TextureId.CRIMSON_FABRIC, MeshShape.CYLINDER, addCollider = false)
@@ -443,9 +502,10 @@ object VerticalSliceLevelBuilder {
         addTiledWall("foyer_east_wall", 5.95f, 0f, 52.0f, 6.2f, 4.4f, 62.2f)
         addTiledWall("foyer_north_wall", -6.2f, 0f, 61.95f, 6.2f, 4.4f, 62.25f)
 
-        // Towering Grand Manor Exit Double Doors on North Wall (X: -1.65..1.65, Z: 61.82)
+        // Towering Grand Manor Exit Double Doors on North Wall (X: -1.65..1.65, Z: 61.82) + Glowing Eye Medallion
         addBox("grand_exit_frame", -1.85f, 0f, 61.70f, 1.85f, 3.45f, 61.95f, TextureId.OAK_FURNITURE, addCollider = false)
         addBox("grand_exit_door_mesh", -1.62f, 0f, 61.66f, 1.62f, 3.22f, 61.86f, TextureId.GRAND_EXIT_DOOR, addCollider = false, emissive = 0.14f)
+        addBox("grand_exit_eye_seal", -0.52f, 1.58f, 61.60f, 0.52f, 2.52f, 61.66f, TextureId.ART_EYE_SEAL, addCollider = false, emissive = 0.45f)
 
         // 4 Towering Gothic Cylindrical Pillars (Provide Cover during Final Watcher Encounter!)
         listOf(
@@ -455,9 +515,9 @@ object VerticalSliceLevelBuilder {
             addBox("foyer_col_$idx", px - 0.42f, 0f, pz - 0.42f, px + 0.42f, 4.4f, pz + 0.42f, TextureId.BASEMENT_STONE, MeshShape.CYLINDER, uvScaleX = 1.5f, uvScaleY = 2.8f)
         }
 
-        // Foyer Hiding Wardrobes (East & West)
-        addDetailedWardrobe("foyer_wardrobe_west", -5.85f, 56.2f, -4.88f, 57.6f, facingDirX = 1f)
-        addDetailedWardrobe("foyer_wardrobe_east", 4.88f, 56.2f, 5.85f, 57.6f, facingDirX = -1f)
+        // Foyer Hiding Wardrobes (Animated Double Doors)
+        addDetailedWardrobe("foyer_wardrobe_west", "hiding_foyer_west", -5.85f, 56.2f, -4.88f, 57.6f, facingDirX = 1f)
+        addDetailedWardrobe("foyer_wardrobe_east", "hiding_foyer_east", 4.88f, 56.2f, 5.85f, 57.6f, facingDirX = -1f)
 
         addChandelier("foyer_chandelier", 0f, 4.4f, 57.2f)
         lights.add(ManorLight(Vec3(0f, 3.45f, 57.2f), 1.05f, 0.85f, 0.62f, flickers = false))
@@ -1004,6 +1064,7 @@ object VerticalSliceLevelBuilder {
             staticBoxes = boxes,
             staticColliders = colliders,
             doors = doors,
+            wardrobes = wardrobes,
             interactables = interactables,
             lights = lights,
             antiqueDolls = antiqueDolls,

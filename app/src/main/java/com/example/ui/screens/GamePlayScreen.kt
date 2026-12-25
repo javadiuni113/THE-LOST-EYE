@@ -104,7 +104,7 @@ fun GamePlayScreen(
     val glView = remember {
         GLSurfaceView(context).apply {
             setEGLContextClientVersion(3)
-            setRenderer(HorrorGLRenderer(engine, onHudSnapshot))
+            setRenderer(HorrorGLRenderer(context.applicationContext, engine, onHudSnapshot))
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
     }

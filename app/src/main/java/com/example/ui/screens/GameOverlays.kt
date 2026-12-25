@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -45,10 +49,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.game.model.DialogueChoice
 import com.example.game.model.DialogueNode
 import com.example.game.model.EndingType
@@ -161,25 +171,48 @@ fun DialogueOverlay(
             shape = MaterialTheme.shapes.large
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        color = if (dialogue.isMabel) DeepBloodVelvet else TarnishedBrass.copy(alpha = 0.2f),
-                        shape = MaterialTheme.shapes.extraSmall
-                    ) {
-                        Text(
-                            text = dialogue.speaker(isFa),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (dialogue.isMabel) MabelAmberEye else TarnishedBrass,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (dialogue.isMabel) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = l10n(isFa, "[صدای خش‌دار رباتیک]", "[Raspy Static Voice]"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AshFog
-                        )
+                val portraitRes = when {
+                    dialogue.isMabel -> R.drawable.img_char_mabel_1798020598171
+                    dialogue.id.contains("mirror", ignoreCase = true) || dialogue.speakerEn.contains("Lily", ignoreCase = true) ->
+                        R.drawable.img_char_lily_1798020597343
+                    else -> R.drawable.img_app_icon_eye_1798020594786
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = portraitRes),
+                        contentDescription = dialogue.speaker(isFa),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(
+                                width = 1.5.dp,
+                                color = if (dialogue.isMabel) CrimsonGlow else TarnishedBrass,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(
+                            color = if (dialogue.isMabel) DeepBloodVelvet else TarnishedBrass.copy(alpha = 0.2f),
+                            shape = MaterialTheme.shapes.extraSmall
+                        ) {
+                            Text(
+                                text = dialogue.speaker(isFa),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (dialogue.isMabel) MabelAmberEye else TarnishedBrass,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (dialogue.isMabel) {
+                            Text(
+                                text = l10n(isFa, "[صدای خش‌دار رباتیک]", "[Raspy Static Voice]"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AshFog
+                            )
+                        }
                     }
                 }
 
@@ -736,12 +769,34 @@ fun CaughtOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.94f))
-            .padding(28.dp),
+            .background(ObsidianVoid),
         contentAlignment = Alignment.Center
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_char_watcher_1798020599113),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(0.36f)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ObsidianVoid.copy(alpha = 0.72f),
+                            DeepBloodVelvet.copy(alpha = 0.56f),
+                            ObsidianVoid.copy(alpha = 0.94f)
+                        )
+                    )
+                )
+        )
         Column(
-            modifier = Modifier.widthIn(max = 380.dp),
+            modifier = Modifier
+                .widthIn(max = 380.dp)
+                .padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -789,38 +844,67 @@ fun VerticalSliceCompleteOverlay(
     onReturnMainMenu: () -> Unit
 ) {
     val resolvedEnding = endingPreview ?: EndingType.THE_ESCAPE
+    val endingArtRes = when (resolvedEnding) {
+        EndingType.THE_TRUTH -> R.drawable.img_app_icon_eye_1798020594786
+        EndingType.THE_BETRAYAL -> R.drawable.img_char_mabel_1798020598171
+        EndingType.THE_LOOP -> R.drawable.img_char_lily_1798020597343
+        EndingType.THE_ESCAPE -> R.drawable.img_char_mabel_1798020598171
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.95f))
-            .padding(22.dp),
+            .background(ObsidianVoid),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = ManorCard),
-            border = BorderStroke(1.5.dp, TarnishedBrass)
+        Image(
+            painter = painterResource(id = R.drawable.img_menu_hallway_1798020597209),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(0.30f)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianVoid.copy(alpha = 0.72f))
+                .padding(22.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Card(
+                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = ManorCard.copy(alpha = 0.94f)),
+                border = BorderStroke(1.5.dp, TarnishedBrass)
             ) {
-                Text("THE LOST EYE", style = MaterialTheme.typography.displayMedium, color = TarnishedBrass)
-                Text(
-                    text = resolvedEnding.title(isFa),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = CrimsonGlow,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = resolvedEnding.subtitle(isFa),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AgedParchment,
-                    textAlign = TextAlign.Center
-                )
+                Column(
+                    modifier = Modifier
+                        .padding(24.dp)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = endingArtRes),
+                        contentDescription = resolvedEnding.title(isFa),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(86.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, TarnishedBrass, CircleShape)
+                    )
+                    Text("THE LOST EYE", style = MaterialTheme.typography.displayMedium, color = TarnishedBrass)
+                    Text(
+                        text = resolvedEnding.title(isFa),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = CrimsonGlow,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = resolvedEnding.subtitle(isFa),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AgedParchment,
+                        textAlign = TextAlign.Center
+                    )
                 HorizontalDivider(color = WeatheredBorder)
                 Text(
                     text = resolvedEnding.epilogue(isFa),
@@ -884,8 +968,9 @@ fun VerticalSliceCompleteOverlay(
                         }
                     )
                 }
-                TextButton(onClick = onReturnMainMenu) {
-                    Text(l10n(isFa, "بازگشت به منوی اصلی", "Return to Main Menu"), color = AshFog)
+                    TextButton(onClick = onReturnMainMenu) {
+                        Text(l10n(isFa, "بازگشت به منوی اصلی", "Return to Main Menu"), color = AshFog)
+                    }
                 }
             }
         }
