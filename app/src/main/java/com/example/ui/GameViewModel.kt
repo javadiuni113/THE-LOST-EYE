@@ -40,6 +40,7 @@ data class GameOverlayState(
     val activeNote: LoreNote? = null,
     val activeDialogue: DialogueNode? = null,
     val isPuzzleOpen: Boolean = false,
+    val isLibraryPuzzleOpen: Boolean = false,
     val isPauseMenuOpen: Boolean = false
 )
 
@@ -90,6 +91,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             is GameUiEvent.OpenBedroomPuzzle -> {
                 engine.isPaused = true
                 _overlays.update { it.copy(isPuzzleOpen = true) }
+            }
+            is GameUiEvent.OpenLibraryPuzzle -> {
+                engine.isPaused = true
+                _overlays.update { it.copy(isLibraryPuzzleOpen = true) }
             }
             is GameUiEvent.AutoSaveRequested -> {
                 viewModelScope.launch {
@@ -201,7 +206,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun hasOpenOverlay(): Boolean {
         val o = _overlays.value
-        return o.activeNote != null || o.activeDialogue != null || o.isPuzzleOpen || o.isPauseMenuOpen
+        return o.activeNote != null || o.activeDialogue != null || o.isPuzzleOpen || o.isLibraryPuzzleOpen || o.isPauseMenuOpen
     }
 
     fun selectDialogueChoice(choice: DialogueChoice) {
@@ -228,6 +233,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun submitLibraryPuzzleSequence(sequence: List<String>): Boolean {
+        return if (sequence == StoryRepository.LIBRARY_BOOK_SEQUENCE) {
+            engine.onLibraryPuzzleSolved()
+            _overlays.update { it.copy(isLibraryPuzzleOpen = false) }
+            engine.isPaused = false
+            _hudState.value = engine.snapshotHud()
+            true
+        } else {
+            audioEngine.playSfx(SoundEffect.DOOR_LOCKED)
+            false
+        }
+    }
+
     fun reloadLastCheckpoint() {
         engine.reloadLastCheckpoint()
         _overlays.value = GameOverlayState()
@@ -238,9 +256,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val updated = transform(settings.value)
         engine.settings = updated
         audioEngine.settings = updated
+        _hudState.value = engine.snapshotHud()
         viewModelScope.launch {
             storage.saveSettings(updated)
         }
+    }
+
+    fun toggleLanguage() {
+        updateSettings { it.copy(languageFa = !it.languageFa) }
     }
 
     fun resetSaveData() {

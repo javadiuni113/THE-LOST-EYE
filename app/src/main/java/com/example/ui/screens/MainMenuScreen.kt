@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -56,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.model.SaveData
 import com.example.game.story.StoryRepository
+import com.example.ui.l10n
+import com.example.ui.localizeCheckpoint
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AshFog
 import com.example.ui.theme.CrimsonGlow
@@ -80,7 +82,9 @@ import kotlin.math.sin
 
 @Composable
 fun MainMenuScreen(
+    isFa: Boolean,
     savedGame: SaveData?,
+    onToggleLanguage: () -> Unit,
     onStartNewGame: (Int) -> Unit,
     onContinueGame: () -> Unit,
     onOpenCompanion: () -> Unit,
@@ -99,7 +103,6 @@ fun MainMenuScreen(
     )
 
     Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
-        // Atmospheric Gothic Hallway Key Art Background
         Image(
             painter = painterResource(id = R.drawable.img_menu_hallway_1798020597209),
             contentDescription = stringResource(id = R.string.cd_menu_background),
@@ -107,7 +110,6 @@ fun MainMenuScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Cinematic chiaroscuro vignette overlay for effortless Persian legibility
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -123,7 +125,6 @@ fun MainMenuScreen(
                 )
         )
 
-        // Subtle drifting atmospheric dust particles
         Canvas(modifier = Modifier.fillMaxSize()) {
             for (i in 0 until 22) {
                 val seed = i * 37.3f
@@ -142,15 +143,16 @@ fun MainMenuScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Gothic Title Header
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 20.dp)
+            // Top bar with quick bilingual FA / EN switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     color = CrimsonRibbon.copy(alpha = 0.24f),
@@ -158,15 +160,37 @@ fun MainMenuScreen(
                     shape = MaterialTheme.shapes.small
                 ) {
                     Text(
-                        text = "نسخه آزمایشی سه‌بعدی • Vertical Slice 1.0",
+                        text = l10n(isFa, "نسخه کامل سه‌بعدی • ۶ مرحله • v2.0", "Full 3D Edition • 6 Chapters • v2.0"),
                         style = MaterialTheme.typography.labelSmall,
                         color = AgedParchment,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = onToggleLanguage,
+                    modifier = Modifier.height(48.dp).testTag("menu_language_toggle"),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = ManorCard.copy(alpha = 0.85f),
+                        contentColor = TarnishedBrass
+                    ),
+                    border = BorderStroke(1.dp, TarnishedBrass.copy(alpha = 0.7f)),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isFa) "English" else "فارسی",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
 
+            // Gothic Title Header
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 12.dp)
+            ) {
                 Text(
                     text = "THE LOST EYE",
                     style = MaterialTheme.typography.displayLarge,
@@ -175,14 +199,18 @@ fun MainMenuScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "چشم گمشده",
+                    text = l10n(isFa, "چشم گمشده", "A Psychological Horror Experience"),
                     style = MaterialTheme.typography.headlineMedium,
                     color = TarnishedBrass,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "«بعضی چیزها را فقط با چشمی که از دست داده‌ای می‌توان دید...»",
+                    text = l10n(
+                        isFa,
+                        "«بعضی چیزها را فقط با چشمی که از دست داده‌ای می‌توان دید...»",
+                        "\"Some things can only be seen through the eye you lost...\""
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AshFog,
                     textAlign = TextAlign.Center,
@@ -190,7 +218,7 @@ fun MainMenuScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Primary Menu Actions
             Column(
@@ -214,11 +242,11 @@ fun MainMenuScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(
-                                text = stringResource(id = R.string.menu_continue_game),
+                                text = l10n(isFa, "ادامه بازی", "Continue Game"),
                                 style = MaterialTheme.typography.labelLarge
                             )
                             Text(
-                                text = savedGame.checkpointNameFa,
+                                text = localizeCheckpoint(isFa, savedGame.checkpointNameFa),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AgedParchment.copy(alpha = 0.82f)
                             )
@@ -245,20 +273,18 @@ fun MainMenuScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (savedGame == null) stringResource(id = R.string.menu_start_game) else "شروع بازی جدید",
+                        text = if (savedGame == null) l10n(isFa, "شروع بازی", "Start Game") else l10n(isFa, "شروع بازی جدید", "New Game"),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
 
-                val unlockedCount = savedGame?.unlockedChapters?.size ?: 1
                 MenuSecondaryButton(
-                    text = stringResource(id = R.string.menu_chapter_select) + " ($unlockedCount بازشده)",
+                    text = l10n(isFa, "انتخاب مرحله (۶ مرحله کامل)", "Chapter Select (All 6 Chapters)"),
                     icon = Icons.Filled.ViewList,
                     testTag = "chapter_select_button",
                     onClick = { showChapterDialog = true }
                 )
 
-                // Companion Hub Button (Output B)
                 OutlinedButton(
                     onClick = onOpenCompanion,
                     modifier = Modifier
@@ -275,7 +301,7 @@ fun MainMenuScreen(
                     Icon(Icons.Filled.Book, contentDescription = null)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "بخش همراه (THE LOST EYE Companion)",
+                        text = l10n(isFa, "بخش همراه (THE LOST EYE Companion)", "THE LOST EYE Companion"),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -290,14 +316,14 @@ fun MainMenuScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MenuCompactButton(
-                        text = stringResource(id = R.string.menu_settings),
+                        text = l10n(isFa, "تنظیمات", "Settings"),
                         icon = Icons.Filled.Settings,
                         testTag = "settings_button",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings
                     )
                     MenuCompactButton(
-                        text = stringResource(id = R.string.menu_controls),
+                        text = l10n(isFa, "راهنمای کنترل‌ها", "Controls"),
                         icon = Icons.Filled.Gamepad,
                         testTag = "controls_button",
                         modifier = Modifier.weight(1f),
@@ -310,14 +336,14 @@ fun MainMenuScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MenuCompactButton(
-                        text = stringResource(id = R.string.menu_about),
+                        text = l10n(isFa, "درباره بازی", "About"),
                         icon = Icons.Filled.Info,
                         testTag = "about_button",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenAbout
                     )
                     MenuCompactButton(
-                        text = stringResource(id = R.string.menu_exit),
+                        text = l10n(isFa, "خروج", "Exit"),
                         icon = Icons.AutoMirrored.Filled.ExitToApp,
                         testTag = "exit_button",
                         modifier = Modifier.weight(1f),
@@ -328,7 +354,11 @@ fun MainMenuScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "آفلاین • تک‌نفره • بدون تبلیغات • OpenGL ES 3.0",
+                text = l10n(
+                    isFa,
+                    "آفلاین • تک‌نفره • دوزبانه (فارسی/EN) • OpenGL ES 3.0",
+                    "Offline • Single-Player • Bilingual (EN/FA) • OpenGL ES 3.0"
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = AshFog.copy(alpha = 0.8f)
             )
@@ -336,14 +366,13 @@ fun MainMenuScreen(
     }
 
     if (showChapterDialog) {
-        val unlocked = savedGame?.unlockedChapters ?: setOf(1)
         AlertDialog(
             onDismissRequest = { showChapterDialog = false },
             containerColor = ManorCard,
             titleContentColor = AgedParchment,
             textContentColor = AgedParchment,
             title = {
-                Text("انتخاب مرحله", style = MaterialTheme.typography.headlineMedium)
+                Text(l10n(isFa, "انتخاب مرحله (۱ تا ۶)", "Select Chapter (1–6)"), style = MaterialTheme.typography.headlineMedium)
             },
             text = {
                 Column(
@@ -351,7 +380,7 @@ fun MainMenuScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
                     StoryRepository.chapters.forEach { chapter ->
-                        val isPlayableNow = chapter.playableInSlice && chapter.id in unlocked
+                        val isPlayableNow = chapter.playableInSlice
                         Surface(
                             color = if (isPlayableNow) ObsidianVoid.copy(alpha = 0.7f) else ObsidianVoid.copy(alpha = 0.35f),
                             border = BorderStroke(
@@ -376,12 +405,12 @@ fun MainMenuScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = chapter.titleFa,
+                                        text = chapter.title(isFa),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (isPlayableNow) AgedParchment else AshFog
                                     )
                                     Text(
-                                        text = chapter.summaryFa,
+                                        text = chapter.summary(isFa),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = AshFog
                                     )
@@ -389,7 +418,7 @@ fun MainMenuScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(
                                     imageVector = if (isPlayableNow) Icons.Filled.PlayArrow else Icons.Filled.Lock,
-                                    contentDescription = if (isPlayableNow) "شروع مرحله" else "قفل‌شده",
+                                    contentDescription = if (isPlayableNow) l10n(isFa, "شروع مرحله", "Play chapter") else l10n(isFa, "قفل‌شده", "Locked"),
                                     tint = if (isPlayableNow) TarnishedBrass else AshFog,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -400,7 +429,7 @@ fun MainMenuScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showChapterDialog = false }) {
-                    Text("بستن", color = TarnishedBrass, fontWeight = FontWeight.SemiBold)
+                    Text(l10n(isFa, "بستن", "Close"), color = TarnishedBrass, fontWeight = FontWeight.SemiBold)
                 }
             }
         )

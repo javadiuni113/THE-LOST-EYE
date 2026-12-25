@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.model.SaveData
 import com.example.game.story.StoryRepository
+import com.example.ui.l10n
+import com.example.ui.localizeCheckpoint
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AshFog
 import com.example.ui.theme.CharcoalSurface
@@ -78,6 +79,7 @@ import com.example.ui.theme.WeatheredBorder
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompanionScreen(
+    isFa: Boolean,
     savedGame: SaveData?,
     onBack: () -> Unit,
     onLaunchGame: () -> Unit,
@@ -97,18 +99,30 @@ fun CompanionScreen(
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("companion_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "بازگشت", tint = AgedParchment)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = l10n(isFa, "بازگشت", "Back"),
+                            tint = AgedParchment
+                        )
                     }
                 },
                 title = {
                     Column {
                         Text("THE LOST EYE Companion", style = MaterialTheme.typography.titleMedium, color = TarnishedBrass)
-                        Text("اپلیکیشن همراه و دفترچه اسرار • کاملاً آفلاین", style = MaterialTheme.typography.labelSmall, color = AshFog)
+                        Text(
+                            text = l10n(isFa, "اپلیکیشن همراه و دفترچه اسرار • کاملاً آفلاین", "Companion App & Mystery Codex • 100% Offline"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AshFog
+                        )
                     }
                 },
                 actions = {
                     IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("companion_settings_button")) {
-                        Icon(Icons.Filled.Settings, contentDescription = "تنظیمات", tint = AgedParchment)
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = l10n(isFa, "تنظیمات", "Settings"),
+                            tint = AgedParchment
+                        )
                     }
                 }
             )
@@ -119,10 +133,10 @@ fun CompanionScreen(
                 contentColor = AgedParchment
             ) {
                 val navItems = listOf(
-                    Triple(0, "داشبورد", Icons.Filled.Dashboard),
-                    Triple(1, "داستان و شخصیت‌ها", Icons.Filled.People),
-                    Triple(2, "دفترچه سرنخ‌ها", Icons.Filled.AutoStories),
-                    Triple(3, "پشت‌صحنه و فنی", Icons.Filled.Build)
+                    Triple(0, l10n(isFa, "داشبورد", "Dashboard"), Icons.Filled.Dashboard),
+                    Triple(1, l10n(isFa, "داستان و شخصیت‌ها", "Story & Cast"), Icons.Filled.People),
+                    Triple(2, l10n(isFa, "دفترچه سرنخ‌ها", "Clues"), Icons.Filled.AutoStories),
+                    Triple(3, l10n(isFa, "پشت‌صحنه و فنی", "Behind Scenes"), Icons.Filled.Build)
                 )
                 navItems.forEach { (idx, label, icon) ->
                     NavigationBarItem(
@@ -148,14 +162,15 @@ fun CompanionScreen(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> CompanionDashboardTab(savedGame = savedGame, onLaunchGame = onLaunchGame)
-                1 -> CompanionStoryAndCharactersTab()
+                0 -> CompanionDashboardTab(isFa = isFa, savedGame = savedGame, onLaunchGame = onLaunchGame)
+                1 -> CompanionStoryAndCharactersTab(isFa = isFa)
                 2 -> CompanionCluesNotebookTab(
+                    isFa = isFa,
                     savedGame = savedGame,
                     revealSpoilers = revealSpoilers,
                     onToggleSpoilers = { revealSpoilers = !revealSpoilers }
                 )
-                3 -> CompanionBehindTheScenesTab()
+                3 -> CompanionBehindTheScenesTab(isFa = isFa)
             }
         }
     }
@@ -163,6 +178,7 @@ fun CompanionScreen(
 
 @Composable
 private fun CompanionDashboardTab(
+    isFa: Boolean,
     savedGame: SaveData?,
     onLaunchGame: () -> Unit
 ) {
@@ -176,17 +192,33 @@ private fun CompanionDashboardTab(
                 border = BorderStroke(1.dp, TarnishedBrass.copy(alpha = 0.6f))
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("وضعیت پیشرفت محلی شما", style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
+                    Text(l10n(isFa, "وضعیت پیشرفت محلی شما", "Your Local Progress"), style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
                     if (savedGame == null) {
                         Text(
-                            text = "هنوز هیچ ذخیره‌ای ثبت نشده است. برای شروع ماجراجویی الی در عمارت، وارد بخش بازی سه‌بعدی شوید.",
+                            text = l10n(
+                                isFa,
+                                "هنوز هیچ ذخیره‌ای ثبت نشده است. برای شروع ماجراجویی الی در عمارت، وارد بخش بازی سه‌بعدی شوید.",
+                                "No save data yet. Launch the 3D game to begin Lily's journey inside the manor."
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = DustyIvory
                         )
                     } else {
-                        Text("آخرین نقطه ذخیره: ${savedGame.checkpointNameFa}", style = MaterialTheme.typography.bodyLarge, color = AgedParchment)
                         Text(
-                            text = "مراحل بازشده: ${savedGame.unlockedChapters.size} از ۶ • یادداشت‌های کشف‌شده: ${savedGame.discoveredNotes.size}",
+                            text = l10n(
+                                isFa,
+                                "آخرین نقطه ذخیره: ${savedGame.checkpointNameFa}",
+                                "Last Checkpoint: ${localizeCheckpoint(false, savedGame.checkpointNameFa)}"
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AgedParchment
+                        )
+                        Text(
+                            text = l10n(
+                                isFa,
+                                "مراحل بازشده: ${savedGame.unlockedChapters.size} از ۶ • یادداشت‌های کشف‌شده: ${savedGame.discoveredNotes.size}",
+                                "Unlocked Chapters: ${savedGame.unlockedChapters.size} of 6 • Discovered Notes: ${savedGame.discoveredNotes.size}"
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AshFog
                         )
@@ -198,14 +230,20 @@ private fun CompanionDashboardTab(
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (savedGame != null) "اجرای مستقیم بازی (ادامه ذخیره)" else "اجرای بازی THE LOST EYE")
+                        Text(
+                            if (savedGame != null) {
+                                l10n(isFa, "اجرای مستقیم بازی (ادامه ذخیره)", "Launch Game (Continue Save)")
+                            } else {
+                                l10n(isFa, "اجرای بازی THE LOST EYE", "Launch THE LOST EYE")
+                            }
+                        )
                     }
                 }
             }
         }
 
         item {
-            Text("نقشهٔ شش مرحلهٔ عمارت", style = MaterialTheme.typography.titleLarge, color = AgedParchment)
+            Text(l10n(isFa, "نقشهٔ شش مرحلهٔ عمارت", "Six Chapters of the Manor"), style = MaterialTheme.typography.titleLarge, color = AgedParchment)
         }
 
         items(StoryRepository.chapters) { chapter ->
@@ -220,13 +258,13 @@ private fun CompanionDashboardTab(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(chapter.titleFa, style = MaterialTheme.typography.titleMedium, color = AgedParchment)
+                            Text(chapter.title(isFa), style = MaterialTheme.typography.titleMedium, color = AgedParchment)
                             Surface(
                                 color = if (chapter.playableInSlice) DeepBloodVelvet else ObsidianVoid,
                                 shape = MaterialTheme.shapes.extraSmall
                             ) {
                                 Text(
-                                    text = if (chapter.playableInSlice) "قابل‌بازی" else "برنامه‌ریزی‌شده",
+                                    text = if (chapter.playableInSlice) l10n(isFa, "قابل‌بازی", "Playable") else l10n(isFa, "برنامه‌ریزی‌شده", "Planned"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (chapter.playableInSlice) TarnishedBrass else AshFog,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -234,11 +272,11 @@ private fun CompanionDashboardTab(
                             }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(chapter.summaryFa, style = MaterialTheme.typography.bodyMedium, color = DustyIvory)
+                        Text(chapter.summary(isFa), style = MaterialTheme.typography.bodyMedium, color = DustyIvory)
                     }
                     if (!unlocked || !chapter.playableInSlice) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Icon(Icons.Filled.Lock, contentDescription = "قفل", tint = AshFog, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Lock, contentDescription = l10n(isFa, "قفل", "Locked"), tint = AshFog, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -247,7 +285,7 @@ private fun CompanionDashboardTab(
 }
 
 @Composable
-private fun CompanionStoryAndCharactersTab() {
+private fun CompanionStoryAndCharactersTab(isFa: Boolean) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -258,9 +296,13 @@ private fun CompanionStoryAndCharactersTab() {
                 border = BorderStroke(1.dp, WeatheredBorder)
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("معرفی داستان (بدون اسپویل)", style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
+                    Text(l10n(isFa, "معرفی داستان (بدون اسپویل)", "Story Overview (Spoiler-Free)"), style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
                     Text(
-                        text = "الی، دختربچه‌ای ۹ ساله، در اتاق خواب خانه‌ای قدیمی و تاریک بیدار می‌شود در حالی که خاطره‌ای از چگونگی آمدنش ندارد. یکی از چشم‌های او درون صورت عروسکی قدیمی به نام «میبل» قرار گرفته است. میبل می‌تواند سخن بگوید، از شکاف‌های باریک عبور کند و نشانه‌هایی را ببیند که چشم عادی نمی‌بیند؛ اما آیا همیشه راست می‌گوید؟",
+                        text = l10n(
+                            isFa,
+                            "الی، دختربچه‌ای ۹ ساله، در اتاق خواب خانه‌ای قدیمی و تاریک بیدار می‌شود در حالی که خاطره‌ای از چگونگی آمدنش ندارد. یکی از چشم‌های او درون صورت عروسکی قدیمی به نام «میبل» قرار گرفته است. میبل می‌تواند سخن بگوید، از شکاف‌های باریک عبور کند و نشانه‌هایی را ببیند که چشم عادی نمی‌بیند؛ اما آیا همیشه راست می‌گوید؟",
+                            "Lily, a 9-year-old girl, wakes in the darkened bedroom of an old Gothic manor with no clear memory of how she arrived. One of her eyes has been placed inside an antique porcelain doll named Mabel. Mabel can speak, slip through narrow gaps, and perceive hidden symbols—but can she truly be trusted?"
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         color = AgedParchment
                     )
@@ -269,7 +311,7 @@ private fun CompanionStoryAndCharactersTab() {
         }
 
         item {
-            Text("شخصیت‌های کلیدی", style = MaterialTheme.typography.titleLarge, color = AgedParchment)
+            Text(l10n(isFa, "شخصیت‌های کلیدی", "Key Characters"), style = MaterialTheme.typography.titleLarge, color = AgedParchment)
         }
 
         items(StoryRepository.characters) { character ->
@@ -301,13 +343,17 @@ private fun CompanionStoryAndCharactersTab() {
                             .clip(MaterialTheme.shapes.small)
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${character.nameFa} (${character.nameEn})", style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
-                        Text(character.roleFa, style = MaterialTheme.typography.labelMedium, color = CrimsonGlow)
-                        Text(character.ageOrNatureFa, style = MaterialTheme.typography.labelSmall, color = AshFog)
+                        Text(
+                            text = if (isFa) "${character.nameFa} (${character.nameEn})" else character.nameEn,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TarnishedBrass
+                        )
+                        Text(character.role(isFa), style = MaterialTheme.typography.labelMedium, color = CrimsonGlow)
+                        Text(character.ageOrNature(isFa), style = MaterialTheme.typography.labelSmall, color = AshFog)
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(character.summaryFa, style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
+                        Text(character.summary(isFa), style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
                         Spacer(modifier = Modifier.height(4.dp))
-                        character.traitsFa.forEach { trait ->
+                        character.traits(isFa).forEach { trait ->
                             Text("• $trait", style = MaterialTheme.typography.labelSmall, color = DustyIvory)
                         }
                     }
@@ -319,6 +365,7 @@ private fun CompanionStoryAndCharactersTab() {
 
 @Composable
 private fun CompanionCluesNotebookTab(
+    isFa: Boolean,
     savedGame: SaveData?,
     revealSpoilers: Boolean,
     onToggleSpoilers: () -> Unit
@@ -332,9 +379,13 @@ private fun CompanionCluesNotebookTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("دفترچه سرنخ‌ها و یادداشت‌ها", style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
+            Text(l10n(isFa, "دفترچه سرنخ‌ها و یادداشت‌ها", "Clues & Symbols Notebook"), style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
             Text(
-                text = "یادداشت‌هایی که در حین بازی پیدا می‌کنید به‌صورت خودکار اینجا ثبت می‌شوند.",
+                text = l10n(
+                    isFa,
+                    "یادداشت‌هایی که در حین بازی پیدا می‌کنید به‌صورت خودکار اینجا ثبت می‌شوند.",
+                    "Notes discovered during gameplay are automatically archived here."
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = AshFog
             )
@@ -349,26 +400,41 @@ private fun CompanionCluesNotebookTab(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = if (isFound) note.titleFa else "سرنخ کشف‌نشده (${note.locationFa})",
+                            text = if (isFound) note.title(isFa) else l10n(
+                                isFa,
+                                "سرنخ کشف‌نشده (${note.locationFa})",
+                                "Undiscovered Clue (${note.locationEn})"
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             color = if (isFound) TarnishedBrass else AshFog
                         )
                         if (!isFound) {
-                            Icon(Icons.Filled.Lock, contentDescription = "قفل", tint = AshFog, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Lock, contentDescription = l10n(isFa, "قفل", "Locked"), tint = AshFog, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (isFound) {
-                        Text(note.bodyFa, style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
+                        Text(note.body(isFa), style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
                         HorizontalDivider(color = WeatheredBorder.copy(alpha = 0.6f))
-                        Text("خلاصه سرنخ: ${note.clueSummaryFa}", style = MaterialTheme.typography.labelMedium, color = TarnishedBrass)
+                        Text(
+                            text = l10n(isFa, "خلاصه سرنخ: ${note.clueSummaryFa}", "Key Clue: ${note.clueSummaryEn}"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TarnishedBrass
+                        )
                     } else {
-                        Text("برای باز شدن این صفحه، یادداشت مربوطه را در عمارت پیدا کنید و بخوانید.", style = MaterialTheme.typography.bodyMedium, color = AshFog)
+                        Text(
+                            text = l10n(
+                                isFa,
+                                "برای باز شدن این صفحه، یادداشت مربوطه را در عمارت پیدا کنید و بخوانید.",
+                                "Find and read this note inside the manor to unlock its entry."
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AshFog
+                        )
                     }
                 }
             }
         }
 
-        // Explicitly Gated Spoiler Vault
         item {
             Spacer(modifier = Modifier.height(6.dp))
             Card(
@@ -379,10 +445,18 @@ private fun CompanionCluesNotebookTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = CrimsonGlow)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("هشدار اسپویل — بایگانی رازها و پایان‌ها", style = MaterialTheme.typography.titleMedium, color = CrimsonGlow)
+                        Text(
+                            text = l10n(isFa, "هشدار اسپویل — بایگانی رازها و پایان‌ها", "Spoiler Warning — Endings & Secrets Vault"),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CrimsonGlow
+                        )
                     }
                     Text(
-                        text = "این بخش شامل اطلاعاتی درباره ساختار چهار پایان بازی است و به‌صورت پیش‌فرض پنهان نگه داشته شده تا تجربهٔ داستانی شما لو نرود.",
+                        text = l10n(
+                            isFa,
+                            "این بخش شامل اطلاعاتی درباره ساختار چهار پایان بازی است و به‌صورت پیش‌فرض پنهان نگه داشته شده تا تجربهٔ داستانی شما لو نرود.",
+                            "This archive contains information about the four story endings and stays hidden by default to protect your playthrough."
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = DustyIvory
                     )
@@ -391,14 +465,21 @@ private fun CompanionCluesNotebookTab(
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("toggle_spoilers_button"),
                         border = BorderStroke(1.dp, CrimsonGlow)
                     ) {
-                        Text(if (revealSpoilers) "پنهان کردن بخش اسپویل" else "نمایش محتوای دارای اسپویل", color = AgedParchment)
+                        Text(
+                            text = if (revealSpoilers) {
+                                l10n(isFa, "پنهان کردن بخش اسپویل", "Hide Spoiler Archive")
+                            } else {
+                                l10n(isFa, "نمایش محتوای دارای اسپویل", "Reveal Spoiler Content")
+                            },
+                            color = AgedParchment
+                        )
                     }
 
                     if (revealSpoilers) {
                         spoilerNotes.forEach { secret ->
                             HorizontalDivider(color = CrimsonRibbon.copy(alpha = 0.5f))
-                            Text(secret.titleFa, style = MaterialTheme.typography.titleMedium, color = TarnishedBrass)
-                            Text(secret.bodyFa, style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
+                            Text(secret.title(isFa), style = MaterialTheme.typography.titleMedium, color = TarnishedBrass)
+                            Text(secret.body(isFa), style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
                         }
                     }
                 }
@@ -408,7 +489,7 @@ private fun CompanionCluesNotebookTab(
 }
 
 @Composable
-private fun CompanionBehindTheScenesTab() {
+private fun CompanionBehindTheScenesTab(isFa: Boolean) {
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -419,14 +500,26 @@ private fun CompanionBehindTheScenesTab() {
                 border = BorderStroke(1.dp, WeatheredBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("معماری و شفافیت فنی نسخه ۱.۰", style = MaterialTheme.typography.titleLarge, color = TarnishedBrass)
                     Text(
-                        text = "به دلیل محدودیت محیط Android Studio بدون موتور Unity Editor، نسخه قابل‌بازی فاز ۱ (Vertical Slice) به‌صورت بومی با Kotlin، OpenGL ES 3.0 (شیدر نور چراغ‌قوه، مه گوتیک و دید چشم میبل)، AudioTrack سنتز صدای زنده و Jetpack Compose ساخته شده تا بلافاصله روی اندروید اجرا شود.",
+                        text = l10n(isFa, "معماری و شفافیت فنی نسخه ۲.۰ (۶ مرحله کامل)", "Architecture & Technical Notes v2.0 (All 6 Chapters)"),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TarnishedBrass
+                    )
+                    Text(
+                        text = l10n(
+                            isFa,
+                            "نسخه کامل ۶ مرحله‌ای با عمارت ۶۲ متری، بافت‌های ۵۱۲×۵۱۲، مش‌های منحنی سه‌بعدی شخصیت‌ها (Sphere/Cylinder/Cone)، نورپردازی پویا با ۳ منبع نور، هوش مصنوعی چندمنطقه‌ای ناظر، ۴ پایان داستانی و رابط دوزبانه فارسی/انگلیسی به‌صورت بومی روی OpenGL ES 3.0 اجرا می‌شود.",
+                            "This full 6-chapter edition runs natively on OpenGL ES 3.0 with a 62m interconnected Gothic mansion, 512×512 tiled textures, sculpted curved 3D characters (Sphere/Cylinder/Cone + Fresnel rim lighting), 3-light dynamic shading, multi-zone Watcher AI, 4 playable endings, and bilingual FA/EN UI."
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AgedParchment
                     )
                     Text(
-                        text = "دسترسی‌ها: هیچ دسترسی غیرضروری به مخاطبین، مکان، میکروفون یا حافظه درخواست نمی‌شود. اجرای کامل به‌صورت آفلاین است.",
+                        text = l10n(
+                            isFa,
+                            "دسترسی‌ها: هیچ دسترسی غیرضروری به مخاطبین، مکان، میکروفون یا حافظه درخواست نمی‌شود. اجرای کامل به‌صورت آفلاین است.",
+                            "Privacy: Zero unnecessary permissions (no contacts, location, microphone, or storage access). Runs 100% offline."
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = DustyIvory
                     )
@@ -435,7 +528,11 @@ private fun CompanionBehindTheScenesTab() {
         }
 
         item {
-            Text("فهرست شفاف دارایی‌ها (Placeholder / نهایی)", style = MaterialTheme.typography.titleMedium, color = AgedParchment)
+            Text(
+                text = l10n(isFa, "فهرست شفاف دارایی‌ها (Placeholder / نهایی)", "Asset Manifest (Placeholder vs Final)"),
+                style = MaterialTheme.typography.titleMedium,
+                color = AgedParchment
+            )
         }
 
         items(StoryRepository.placeholderAssets) { asset ->
@@ -444,10 +541,10 @@ private fun CompanionBehindTheScenesTab() {
                 border = BorderStroke(1.dp, WeatheredBorder)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(asset.categoryFa, style = MaterialTheme.typography.titleMedium, color = TarnishedBrass)
-                    Text("فعلی: ${asset.assetName}", style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
-                    Text("وضعیت: ${asset.currentStatusFa}", style = MaterialTheme.typography.labelMedium, color = CrimsonGlow)
-                    Text("مسیر جایگزین نهایی: ${asset.targetFileHint}", style = MaterialTheme.typography.labelSmall, color = AshFog)
+                    Text(asset.category(isFa), style = MaterialTheme.typography.titleMedium, color = TarnishedBrass)
+                    Text(l10n(isFa, "فعلی: ${asset.assetName}", "Current: ${asset.assetName}"), style = MaterialTheme.typography.bodyMedium, color = AgedParchment)
+                    Text(l10n(isFa, "وضعیت: ${asset.currentStatusFa}", "Status: ${asset.currentStatusEn}"), style = MaterialTheme.typography.labelMedium, color = CrimsonGlow)
+                    Text(l10n(isFa, "مسیر جایگزین نهایی: ${asset.targetFileHint}", "Target Production Asset: ${asset.targetFileHint}"), style = MaterialTheme.typography.labelSmall, color = AshFog)
                 }
             }
         }

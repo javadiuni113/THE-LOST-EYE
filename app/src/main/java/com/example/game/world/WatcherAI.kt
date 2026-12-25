@@ -12,18 +12,33 @@ import kotlin.math.sqrt
 /**
  * 6-state Finite State Machine for THE WATCHER:
  * Patrol -> Suspicious -> Investigate -> Chase -> Search -> Return.
- * Enforces fair line-of-sight wall occlusion and bounded search timers.
+ * Supports multiple interconnected manor zones (Grand Hallway, Damp Basement, Grand Exit Foyer)
+ * with fair line-of-sight wall/pillar occlusion and bounded search timers.
  */
 class WatcherAI(
-    private val waypoints: List<Vec3>
+    initialZone: WatcherZone
 ) {
+    constructor(waypoints: List<Vec3>) : this(
+        WatcherZone(
+            id = "hallway",
+            waypoints = waypoints,
+            minX = -1.6f,
+            maxX = 1.6f,
+            minZ = HALLWAY_MIN_Z,
+            maxZ = 20.2f
+        )
+    )
+
+    var activeZone: WatcherZone = initialZone
+        private set
+
     var isActive: Boolean = false
     var state: WatcherState = WatcherState.PATROL
         private set
 
-    var position: Vec3 = waypoints.firstOrNull() ?: Vec3(0f, 0f, 14.8f)
+    var position: Vec3 = initialZone.waypoints.firstOrNull() ?: Vec3(0f, 0f, 18.5f)
         private set
-    var yaw: Float = Math.PI.toFloat() // Facing -Z (down the hallway toward bedroom)
+    var yaw: Float = Math.PI.toFloat() // Facing -Z initially
         private set
     var gaitPhase: Float = 0f
         private set
@@ -36,12 +51,17 @@ class WatcherAI(
     var didStepThisFrame: Boolean = false
         private set
 
+    fun configureZone(zone: WatcherZone, active: Boolean) {
+        activeZone = zone
+        reset(active)
+    }
+
     fun reset(active: Boolean = false) {
         isActive = active
         state = WatcherState.PATROL
         currentWaypointIndex = 0
-        position = waypoints.firstOrNull() ?: Vec3(0f, 0f, 14.8f)
-        targetPos = waypoints.getOrElse(1) { position }
+        position = activeZone.waypoints.firstOrNull() ?: Vec3(0f, 0f, activeZone.maxZ - 1f)
+        targetPos = activeZone.waypoints.getOrElse(1) { position }
         yaw = Math.PI.toFloat()
         stateTimer = 0f
         gaitPhase = 0f
@@ -52,14 +72,15 @@ class WatcherAI(
     fun onNoiseHeard(event: NoiseEvent) {
         if (!isActive) return
         val dist = position.distanceToXZ(event.position)
-        if (dist <= event.radius && event.position.z >= HALLWAY_MIN_Z) {
+        val inZoneZ = event.position.z in activeZone.minZ..activeZone.maxZ
+        if (dist <= event.radius && inZoneZ) {
             if (state == WatcherState.PATROL || state == WatcherState.RETURN) {
                 state = WatcherState.SUSPICIOUS
-                targetPos = clampToHallway(event.position)
+                targetPos = clampToZone(event.position)
                 stateTimer = 1.4f
             } else if (state == WatcherState.SUSPICIOUS || state == WatcherState.INVESTIGATE || state == WatcherState.SEARCH) {
                 state = WatcherState.INVESTIGATE
-                targetPos = clampToHallway(event.position)
+                targetPos = clampToZone(event.position)
                 stateTimer = 5.5f
             }
         }
@@ -84,21 +105,23 @@ class WatcherAI(
             return UpdateResult(caughtPlayer = false, dangerLevel = 0f, distanceToPlayer = 99f)
         }
 
+        val playerInZone = playerPos.z in (activeZone.minZ - 0.3f)..(activeZone.maxZ + 0.3f)
         val distToPlayer = position.distanceToXZ(playerPos)
         val canSeePlayer = !playerIsHiding &&
             !playerIsMabel &&
-            playerPos.z >= HALLWAY_MIN_Z &&
+            playerInZone &&
             hasLineOfSight(playerPos, playerFlashlightOn, solidColliders)
 
         if (canSeePlayer) {
             state = WatcherState.CHASE
-            targetPos = clampToHallway(playerPos)
+            targetPos = clampToZone(playerPos)
             stateTimer = 4.0f
         }
 
+        val waypoints = activeZone.waypoints
         when (state) {
             WatcherState.PATROL -> {
-                val wp = waypoints[currentWaypointIndex]
+                val wp = waypoints[currentWaypointIndex % waypoints.size]
                 if (moveToward(wp, PATROL_SPEED, dt)) {
                     currentWaypointIndex = (currentWaypointIndex + 1) % waypoints.size
                 }
@@ -124,7 +147,7 @@ class WatcherAI(
 
             WatcherState.CHASE -> {
                 if (canSeePlayer) {
-                    targetPos = clampToHallway(playerPos)
+                    targetPos = clampToZone(playerPos)
                     stateTimer = 2.8f
                 } else {
                     stateTimer -= dt
@@ -137,17 +160,16 @@ class WatcherAI(
             }
 
             WatcherState.SEARCH -> {
-                // Eerie head-sweep scanning the hallway before giving up fairly
                 yaw += sin(stateTimer * 2.3f) * dt * 1.1f
                 stateTimer -= dt
                 if (stateTimer <= 0f) {
                     state = WatcherState.RETURN
-                    targetPos = waypoints[currentWaypointIndex]
+                    targetPos = waypoints[currentWaypointIndex % waypoints.size]
                 }
             }
 
             WatcherState.RETURN -> {
-                val wp = waypoints[currentWaypointIndex]
+                val wp = waypoints[currentWaypointIndex % waypoints.size]
                 if (moveToward(wp, PATROL_SPEED, dt)) {
                     state = WatcherState.PATROL
                 }
@@ -155,11 +177,13 @@ class WatcherAI(
         }
 
         val caught = !playerIsHiding && !playerIsMabel &&
-            playerPos.z >= HALLWAY_MIN_Z &&
+            playerInZone &&
             distToPlayer < CATCH_RADIUS &&
             state == WatcherState.CHASE
 
-        val proximityDanger = (1f - (distToPlayer / 11.5f)).coerceIn(0f, 1f)
+        val proximityDanger = if (playerInZone) {
+            (1f - (distToPlayer / 13.0f)).coerceIn(0f, 1f)
+        } else 0f
         val stateBoost = when (state) {
             WatcherState.CHASE -> 0.35f
             WatcherState.SEARCH, WatcherState.INVESTIGATE -> 0.15f
@@ -175,10 +199,9 @@ class WatcherAI(
         colliders: List<AABB>
     ): Boolean {
         val dist = position.distanceToXZ(playerPos)
-        val maxSight = if (flashlightOn) 9.8f else 6.2f
+        val maxSight = if (flashlightOn) 10.5f else 6.4f
         if (dist > maxSight) return false
 
-        // Vision cone check (115 deg FOV) unless very close
         if (dist > 2.2f) {
             val dx = playerPos.x - position.x
             val dz = playerPos.z - position.z
@@ -189,9 +212,9 @@ class WatcherAI(
             if (dot < 0.35f) return false
         }
 
-        // Fair wall occlusion check: never sees through solid walls or closed doors
+        // Fair wall & pillar occlusion check
         for (box in colliders) {
-            if (box.maxY < 1.1f) continue // Low furniture doesn't fully block tall Watcher
+            if (box.maxY < 1.1f) continue
             if (box.intersectsSegmentXZ(position.x, position.z, playerPos.x, playerPos.z)) {
                 return false
             }
@@ -203,14 +226,14 @@ class WatcherAI(
         val dx = dest.x - position.x
         val dz = dest.z - position.z
         val dist = sqrt(dx * dx + dz * dz)
-        if (dist < 0.25f) return true
+        if (dist < 0.28f) return true
 
         faceTarget(dest, dt * 6f)
         val step = minOf(speed * dt, dist)
         position = Vec3(
-            x = (position.x + (dx / dist) * step).coerceIn(-1.1f, 1.1f),
+            x = (position.x + (dx / dist) * step).coerceIn(activeZone.minX, activeZone.maxX),
             y = 0f,
-            z = (position.z + (dz / dist) * step).coerceIn(HALLWAY_MIN_Z + 0.5f, 15.6f)
+            z = (position.z + (dz / dist) * step).coerceIn(activeZone.minZ, activeZone.maxZ)
         )
         gaitPhase += dt * speed * 3.1f
         stepAudioAccumulator += dt * speed
@@ -229,16 +252,16 @@ class WatcherAI(
         yaw += diff * rate.coerceIn(0f, 1f)
     }
 
-    private fun clampToHallway(pos: Vec3): Vec3 = Vec3(
-        x = pos.x.coerceIn(-1.1f, 1.1f),
+    private fun clampToZone(pos: Vec3): Vec3 = Vec3(
+        x = pos.x.coerceIn(activeZone.minX, activeZone.maxX),
         y = 0f,
-        z = pos.z.coerceIn(HALLWAY_MIN_Z + 0.6f, 15.6f)
+        z = pos.z.coerceIn(activeZone.minZ, activeZone.maxZ)
     )
 
     companion object {
-        const val HALLWAY_MIN_Z = 2.4f
-        const val PATROL_SPEED = 1.25f
-        const val INVESTIGATE_SPEED = 1.65f
+        const val HALLWAY_MIN_Z = 3.5f
+        const val PATROL_SPEED = 1.28f
+        const val INVESTIGATE_SPEED = 1.68f
         const val CHASE_SPEED = 2.55f
         const val CATCH_RADIUS = 1.05f
     }

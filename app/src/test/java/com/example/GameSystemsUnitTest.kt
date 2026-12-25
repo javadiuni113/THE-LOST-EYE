@@ -15,6 +15,7 @@ import com.example.game.world.VerticalSliceLevelBuilder
 import com.example.game.world.WatcherAI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,8 +26,7 @@ class GameSystemsUnitTest {
         val engine = GameEngine {}
         val wall = listOf(AABB(minX = 0f, minY = 0f, minZ = 2f, maxX = 4f, maxY = 3f, maxZ = 2.5f))
         val start = Vec3(1.0f, 0f, 1.6f)
-        // Move diagonally into the wall (+Z blocked, +X should slide cleanly)
-        val result = engine.moveWithSlidingCollision(start, dx = 0.4f, dz = 0.6f, radius = 0.32f, colliders = wall, isMabel = false)
+        val result = engine.moveWithSlidingCollision(start, dx = 0.4f, dz = 0.6f, radius = 0.34f, colliders = wall, isMabel = false)
         assertTrue("Expected lateral slide along X", result.x > 1.35f)
         assertEquals("Expected Z blocked before wall", 1.6f, result.z, 0.01f)
     }
@@ -49,48 +49,54 @@ class GameSystemsUnitTest {
     }
 
     @Test
-    fun endingEvaluatorResolvesAllFourEndings() {
+    fun endingEvaluatorResolvesAllFourEndingsAcrossFullStory() {
         val truthEnding = EndingEvaluator.evaluate(
             trustScore = 55,
-            flags = setOf(StoryFlag.READ_MABEL_ORIGIN_NOTE, StoryFlag.SAW_MIRROR_BANDAGE),
-            discoveredNotesCount = 2
+            flags = setOf(
+                StoryFlag.READ_BASEMENT_TRUTH,
+                StoryFlag.READ_DOLL_ROOM_NOTE,
+                StoryFlag.FINAL_CHOICE_DEMAND_TRUTH
+            ),
+            discoveredNotesCount = 4
         )
         assertEquals(EndingType.THE_TRUTH, truthEnding)
+        assertTrue(truthEnding.epilogue(true).isNotBlank())
+        assertTrue(truthEnding.epilogue(false).isNotBlank())
 
         val betrayalEnding = EndingEvaluator.evaluate(
             trustScore = 78,
-            flags = setOf(StoryFlag.TRUSTED_MABEL_CHOICE),
+            flags = setOf(StoryFlag.TRUSTED_MABEL_CHOICE, StoryFlag.FINAL_CHOICE_TAKE_MABEL),
             discoveredNotesCount = 1
         )
         assertEquals(EndingType.THE_BETRAYAL, betrayalEnding)
 
         val loopEnding = EndingEvaluator.evaluate(
-            trustScore = 20,
-            flags = setOf(StoryFlag.DOUBTED_MABEL_CHOICE),
+            trustScore = 25,
+            flags = setOf(StoryFlag.DOUBTED_MABEL_CHOICE, StoryFlag.FINAL_CHOICE_LEAVE_MABEL),
             discoveredNotesCount = 0
         )
         assertEquals(EndingType.THE_LOOP, loopEnding)
 
         val escapeEnding = EndingEvaluator.evaluate(
             trustScore = 52,
-            flags = setOf(StoryFlag.HID_FROM_WATCHER),
+            flags = setOf(StoryFlag.HID_FROM_WATCHER, StoryFlag.FINAL_CHOICE_TAKE_MABEL),
             discoveredNotesCount = 1
         )
         assertEquals(EndingType.THE_ESCAPE, escapeEnding)
     }
 
     @Test
-    fun watcherAiTransitionsThroughStatesAndRespectsWallOcclusion() {
-        val waypoints = listOf(Vec3(0f, 0f, 14f), Vec3(0f, 0f, 8f))
-        val ai = WatcherAI(waypoints)
+    fun watcherAiTransitionsThroughStatesAndSupportsMultipleManorZones() {
+        val world = VerticalSliceLevelBuilder.build()
+        val ai = WatcherAI(world.hallwayZone)
         ai.reset(active = true)
         assertEquals(WatcherState.PATROL, ai.state)
 
-        // Solid wall between Watcher (z=14) and Player (z=9) prevents unfair vision through walls
-        val wall = listOf(AABB(-2f, 0f, 11f, 2f, 3f, 11.4f))
+        // Solid wall between Watcher and Player prevents unfair vision through walls
+        val wall = listOf(AABB(-3f, 0f, 15f, 3f, 3.5f, 15.4f))
         ai.update(
             dt = 0.05f,
-            playerPos = Vec3(0f, 0f, 9f),
+            playerPos = Vec3(0f, 0f, 12f),
             playerIsHiding = false,
             playerFlashlightOn = true,
             playerIsMabel = false,
@@ -99,17 +105,23 @@ class GameSystemsUnitTest {
         assertEquals("Watcher must not see through solid walls", WatcherState.PATROL, ai.state)
 
         // Loud noise in hallway triggers SUSPICIOUS -> INVESTIGATE
-        ai.onNoiseHeard(NoiseEvent(Vec3(0f, 0f, 10f), radius = 9f, loudness = 1f))
+        ai.onNoiseHeard(NoiseEvent(Vec3(0f, 0f, 16f), radius = 10f, loudness = 1f))
         assertEquals(WatcherState.SUSPICIOUS, ai.state)
         repeat(40) {
             ai.update(0.05f, Vec3(0f, 0f, 1f), true, false, false, emptyList())
         }
         assertTrue(ai.state == WatcherState.INVESTIGATE || ai.state == WatcherState.SEARCH)
 
-        // Direct unobstructed sight triggers CHASE
+        // Switching Watcher to Basement zone repositions cleanly inside Basement bounds
+        ai.configureZone(world.basementZone, active = true)
+        assertEquals("basement", ai.activeZone.id)
+        assertTrue(ai.position.z in world.basementZone.minZ..world.basementZone.maxZ)
+
+        // Direct unobstructed sight inside Basement zone triggers CHASE
+        val playerInBasement = Vec3(0f, 0f, 35.0f)
         ai.update(
             dt = 0.05f,
-            playerPos = Vec3(0f, 0f, 10.5f),
+            playerPos = playerInBasement,
             playerIsHiding = false,
             playerFlashlightOn = true,
             playerIsMabel = false,
@@ -119,7 +131,7 @@ class GameSystemsUnitTest {
 
         // When player hides, Watcher loses sight and transitions to SEARCH then RETURN
         repeat(240) {
-            ai.update(0.05f, Vec3(0f, 0f, 10.5f), playerIsHiding = true, playerFlashlightOn = false, playerIsMabel = false, solidColliders = emptyList())
+            ai.update(0.05f, playerInBasement, playerIsHiding = true, playerFlashlightOn = false, playerIsMabel = false, solidColliders = emptyList())
         }
         assertTrue(
             "Expected Watcher to stop chasing hidden player (got ${ai.state})",
@@ -128,38 +140,90 @@ class GameSystemsUnitTest {
     }
 
     @Test
-    fun mabelCanPassCrawlVentWhileLilyIsBlockedAndCanExitCleanly() {
+    fun mabelCanPassExpandedCrawlVentWhileLilyIsBlockedAndAllSixChaptersPlay() {
         val engine = GameEngine {}
         engine.startNewGame(startChapter = 2)
         val colliders = engine.collectActiveColliders()
 
-        // Vent upper/grate collider at X in [-2.45..-2.2], Z = 9.8 blocks Lily but allows Mabel
+        // Expanded Hallway vent upper/grate collider at X in [-3.05..-2.8], Z = 12.5 blocks Lily but allows Mabel
         val lilyBlocked = engine.moveWithSlidingCollision(
-            current = Vec3(-1.85f, 0f, 9.8f),
-            dx = -0.8f,
+            current = Vec3(-2.40f, 0f, 12.50f),
+            dx = -0.85f,
             dz = 0f,
             radius = GameEngine.LILY_RADIUS,
             colliders = colliders,
             isMabel = false
         )
-        assertEquals("Lily should not squeeze through narrow vent", -1.85f, lilyBlocked.x, 0.01f)
+        assertEquals("Lily should not squeeze through narrow vent", -2.40f, lilyBlocked.x, 0.01f)
 
         val mabelPassed = engine.moveWithSlidingCollision(
-            current = Vec3(-1.85f, 0f, 9.8f),
-            dx = -0.8f,
+            current = Vec3(-2.40f, 0f, 12.50f),
+            dx = -0.85f,
             dz = 0f,
             radius = GameEngine.MABEL_RADIUS,
             colliders = colliders,
             isMabel = true
         )
-        assertTrue("Mabel must pass through narrow vent", mabelPassed.x < -2.3f)
+        assertTrue("Mabel must pass through narrow vent", mabelPassed.x < -3.0f)
 
-        // Solving bedroom puzzle in Chapter 1 grants bedroom key cleanly
-        val ch1Engine = GameEngine {}
-        ch1Engine.startNewGame(startChapter = 1)
+        // Verify all 6 chapters are marked playable and initialize cleanly
+        assertEquals(6, StoryRepository.chapters.size)
+        assertTrue(StoryRepository.chapters.all { it.playableInSlice })
+        for (ch in 1..6) {
+            engine.startNewGame(startChapter = ch)
+            assertEquals(ch, engine.currentChapterId)
+        }
+    }
+
+    @Test
+    fun libraryPuzzleDollRoomChoiceAndFinalExitCompleteFullStory() {
+        // Chapter 1 bedroom puzzle
+        val engine = GameEngine {}
+        engine.startNewGame(startChapter = 1)
         assertEquals("314", StoryRepository.BEDROOM_BOX_CODE)
-        ch1Engine.onBedroomPuzzleSolved()
-        assertTrue("key_bedroom" in ch1Engine.inventory)
-        assertTrue(VerticalSliceLevelBuilder.BEDROOM_DOOR_ID in ch1Engine.world.doors)
+        engine.onBedroomPuzzleSolved()
+        assertTrue("key_bedroom" in engine.inventory)
+
+        // Chapter 3 library 3-symbol book puzzle
+        engine.startNewGame(startChapter = 3)
+        assertEquals(listOf("MOON", "EYE", "KEY"), StoryRepository.LIBRARY_BOOK_SEQUENCE)
+        engine.onLibraryPuzzleSolved()
+        assertTrue("key_basement" in engine.inventory)
+        assertTrue(StoryFlag.SOLVED_LIBRARY_PUZZLE in engine.storyFlags)
+
+        // Chapter 5 Doll Room Mabel choice grants Foyer Key
+        engine.startNewGame(startChapter = 5)
+        val dollChoice = StoryRepository.mabelDollRoomDialogue(MabelMood.NEUTRAL).choices.first()
+        engine.onDialogueChoiceSelected(dollChoice)
+        assertTrue("key_foyer" in engine.inventory)
+        assertTrue(StoryFlag.DOLL_ROOM_CHOICE_MADE in engine.storyFlags)
+
+        // Chapter 6 Final Exit choice completes the game with a resolved Ending
+        engine.startNewGame(startChapter = 6)
+        assertTrue("Watcher should guard the Grand Exit Foyer", engine.watcherAI.isActive)
+        val finalChoice = StoryRepository.finalManorExitDialogue(hasTruthClues = true).choices[1]
+        engine.onDialogueChoiceSelected(finalChoice)
+        assertTrue(engine.isSliceCompleted)
+        assertNotNull(engine.snapshotHud().endingPreview)
+    }
+
+    @Test
+    fun bilingualSwitchingUpdatesEngineHudAndStoryStrings() {
+        val engine = GameEngine {}
+        engine.startNewGame(startChapter = 1)
+
+        engine.settings = engine.settings.copy(languageFa = true)
+        val faHud = engine.snapshotHud()
+        assertTrue(faHud.chapterTitleFa.contains("بیداری"))
+        assertEquals("اتاق خواب — بیداری", engine.localizedCheckpoint())
+
+        engine.settings = engine.settings.copy(languageFa = false)
+        val enHud = engine.snapshotHud()
+        assertTrue(enHud.chapterTitleFa.contains("AWAKENING"))
+        assertEquals("Bedroom — Awakening", engine.localizedCheckpoint())
+
+        val intro = StoryRepository.mabelFirstDialogue()
+        assertTrue(intro.text(isFa = true).contains("الی"))
+        assertTrue(intro.text(isFa = false).contains("Lily"))
     }
 }

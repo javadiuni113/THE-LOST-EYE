@@ -37,9 +37,13 @@ class MainActivity : ComponentActivity() {
                     viewModel.navigateBack()
                 }
 
+                val isFa = settings.languageFa
+
                 when (screen) {
                     AppScreen.MAIN_MENU -> MainMenuScreen(
+                        isFa = isFa,
                         savedGame = savedGame,
+                        onToggleLanguage = { viewModel.toggleLanguage() },
                         onStartNewGame = { chapter -> viewModel.startNewGame(chapter) },
                         onContinueGame = { viewModel.continueSavedGame() },
                         onOpenCompanion = { viewModel.openCompanion() },
@@ -60,6 +64,7 @@ class MainActivity : ComponentActivity() {
                         onDialogueChoice = { viewModel.selectDialogueChoice(it) },
                         onPuzzleDialClick = { viewModel.playPuzzleDialClick() },
                         onSubmitPuzzleCode = { viewModel.submitBedroomPuzzleCode(it) },
+                        onSubmitLibrarySequence = { viewModel.submitLibraryPuzzleSequence(it) },
                         onReloadCheckpoint = { viewModel.reloadLastCheckpoint() },
                         onOpenSettings = { viewModel.openSettings(AppScreen.PLAYING) },
                         onOpenCompanion = { viewModel.openCompanion() },
@@ -68,6 +73,7 @@ class MainActivity : ComponentActivity() {
                     )
 
                     AppScreen.COMPANION -> CompanionScreen(
+                        isFa = isFa,
                         savedGame = savedGame,
                         onBack = { viewModel.navigateBack() },
                         onLaunchGame = { viewModel.continueSavedGame() },
@@ -82,10 +88,12 @@ class MainActivity : ComponentActivity() {
                     )
 
                     AppScreen.CONTROLS_GUIDE -> ControlsGuideScreen(
+                        isFa = isFa,
                         onBack = { viewModel.navigateBack() }
                     )
 
                     AppScreen.ABOUT -> AboutScreen(
+                        isFa = isFa,
                         onBack = { viewModel.navigateBack() }
                     )
                 }

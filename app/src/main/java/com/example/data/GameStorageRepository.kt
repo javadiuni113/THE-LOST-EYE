@@ -95,6 +95,7 @@ class GameStorageRepository(private val context: Context) {
         val GRAPHICS_QUALITY = stringPreferencesKey("graphics_quality")
         val BRIGHTNESS = floatPreferencesKey("brightness")
         val VIBRATION = booleanPreferencesKey("vibration_enabled")
+        val LANGUAGE_FA = booleanPreferencesKey("language_fa")
         val SAVE_JSON = stringPreferencesKey("save_slot_primary_json")
     }
 
@@ -113,7 +114,7 @@ class GameStorageRepository(private val context: Context) {
             graphicsQuality = quality,
             brightness = prefs[Keys.BRIGHTNESS] ?: 1.0f,
             vibrationEnabled = prefs[Keys.VIBRATION] ?: true,
-            languageFa = true
+            languageFa = prefs[Keys.LANGUAGE_FA] ?: true
         )
     }
 
@@ -134,6 +135,7 @@ class GameStorageRepository(private val context: Context) {
             prefs[Keys.GRAPHICS_QUALITY] = settings.graphicsQuality.name
             prefs[Keys.BRIGHTNESS] = settings.brightness
             prefs[Keys.VIBRATION] = settings.vibrationEnabled
+            prefs[Keys.LANGUAGE_FA] = settings.languageFa
         }
     }
 

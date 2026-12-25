@@ -68,6 +68,7 @@ import com.example.game.model.GameSettings
 import com.example.game.model.HudSnapshot
 import com.example.game.world.GameEngine
 import com.example.ui.GameOverlayState
+import com.example.ui.l10n
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AshFog
 import com.example.ui.theme.CrimsonGlow
@@ -92,6 +93,7 @@ fun GamePlayScreen(
     onDialogueChoice: (DialogueChoice) -> Unit,
     onPuzzleDialClick: () -> Unit,
     onSubmitPuzzleCode: (String) -> Boolean,
+    onSubmitLibrarySequence: (List<String>) -> Boolean,
     onReloadCheckpoint: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCompanion: () -> Unit,
@@ -116,6 +118,8 @@ fun GamePlayScreen(
             glView.onPause()
         }
     }
+
+    val isFa = settings.languageFa
 
     Box(modifier = Modifier.fillMaxSize().background(ObsidianVoid)) {
         // 1. Live OpenGL ES 3.0 3D Horror Viewport
@@ -173,7 +177,6 @@ fun GamePlayScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Pause Button (>= 48dp touch target)
                 Surface(
                     color = ObsidianVoid.copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, WeatheredBorder),
@@ -185,13 +188,12 @@ fun GamePlayScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Pause,
-                            contentDescription = "توقف بازی",
+                            contentDescription = l10n(isFa, "توقف بازی", "Pause game"),
                             tint = AgedParchment
                         )
                     }
                 }
 
-                // Objective Whisper & Status Pill
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -211,7 +213,9 @@ fun GamePlayScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = if (hud.isMabelControlled) "حالت کنترل میبل — دید چشم پنهان" else hud.chapterTitleFa,
+                                text = if (hud.isMabelControlled) {
+                                    l10n(isFa, "حالت کنترل میبل — دید چشم پنهان", "MABEL CONTROL — HIDDEN EYE VISION")
+                                } else hud.chapterTitleFa,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (hud.isMabelControlled) CrimsonGlow else TarnishedBrass
                             )
@@ -233,7 +237,7 @@ fun GamePlayScreen(
                             shape = MaterialTheme.shapes.extraSmall
                         ) {
                             Text(
-                                text = "همراه: " + hud.inventoryNamesFa.joinToString(" • "),
+                                text = l10n(isFa, "همراه: ", "Items: ") + hud.inventoryNamesFa.joinToString(" • "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TarnishedBrass,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -242,7 +246,6 @@ fun GamePlayScreen(
                     }
                 }
 
-                // Subtle Flashlight Battery + Mabel Eye Status (NO numeric trust %)
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -259,7 +262,7 @@ fun GamePlayScreen(
                             ) {
                                 Icon(
                                     imageVector = if (hud.flashlightOn) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
-                                    contentDescription = "وضعیت چراغ‌قوه",
+                                    contentDescription = l10n(isFa, "وضعیت چراغ‌قوه", "Flashlight status"),
                                     tint = if (hud.flashlightOn) TarnishedBrass else AshFog,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -274,7 +277,6 @@ fun GamePlayScreen(
                         }
                     }
 
-                    // Subtle Mabel eye-presence icon (pulses silently near danger, never shows percentage)
                     if (hud.mabelStatusHintFa.isNotBlank()) {
                         Surface(
                             color = DeepBloodVelvet.copy(alpha = 0.52f + hud.mabelEyePulse * 0.35f),
@@ -283,7 +285,7 @@ fun GamePlayScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.RemoveRedEye,
-                                contentDescription = "حضور میبل",
+                                contentDescription = l10n(isFa, "حضور میبل", "Mabel presence"),
                                 tint = MabelAmberEye,
                                 modifier = Modifier.padding(7.dp).size(16.dp)
                             )
@@ -330,7 +332,7 @@ fun GamePlayScreen(
                         modifier = Modifier.height(50.dp).testTag("exit_hiding_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
                     ) {
-                        Text("خروج از مخفیگاه (${hud.hidingSpotNameFa})")
+                        Text(l10n(isFa, "خروج از مخفیگاه (${hud.hidingSpotNameFa})", "Exit Hiding (${hud.hidingSpotNameFa})"))
                     }
                 } else if (hud.focusedInteractable != null) {
                     Button(
@@ -345,7 +347,11 @@ fun GamePlayScreen(
                         Icon(Icons.Filled.TouchApp, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "برای تعامل لمس کنید: ${hud.focusedInteractable.promptFa}",
+                            text = l10n(
+                                isFa,
+                                "برای تعامل لمس کنید: ${hud.focusedInteractable.promptFa}",
+                                "Tap to interact: ${hud.focusedInteractable.promptEn}"
+                            ),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -357,7 +363,7 @@ fun GamePlayScreen(
                         modifier = Modifier.height(48.dp).testTag("return_to_lily_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
                     ) {
-                        Text("بازگشت کنترل به الی")
+                        Text(l10n(isFa, "بازگشت کنترل به الی", "Return Control to Lily"))
                     }
                 }
             }
@@ -389,11 +395,10 @@ fun GamePlayScreen(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Mabel Call / Possess Button
                 if (hud.canPossessMabelHere || hud.mabelStatusHintFa.isNotBlank()) {
                     TouchActionCircle(
                         icon = Icons.Filled.RemoveRedEye,
-                        label = if (hud.isMabelControlled) "الی" else "میبل",
+                        label = if (hud.isMabelControlled) l10n(isFa, "الی", "Lily") else l10n(isFa, "میبل", "Mabel"),
                         active = hud.isMabelControlled || hud.canPossessMabelHere,
                         sizeDp = buttonDp,
                         testTag = "mabel_control_button",
@@ -402,11 +407,10 @@ fun GamePlayScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Flashlight Button
                     if (!hud.isMabelControlled) {
                         TouchActionCircle(
                             icon = if (hud.flashlightOn) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
-                            label = "نور",
+                            label = l10n(isFa, "نور", "Light"),
                             active = hud.flashlightOn,
                             sizeDp = buttonDp,
                             testTag = "flashlight_button",
@@ -414,11 +418,10 @@ fun GamePlayScreen(
                         )
                     }
 
-                    // Crouch / Hide Button
                     if (!hud.isMabelControlled) {
                         TouchActionCircle(
                             icon = Icons.Filled.AirlineSeatLegroomReduced,
-                            label = if (hud.isCrouching) "ایست" else "خم",
+                            label = if (hud.isCrouching) l10n(isFa, "ایست", "Stand") else l10n(isFa, "خم", "Crouch"),
                             active = hud.isCrouching,
                             sizeDp = buttonDp,
                             testTag = "crouch_button",
@@ -427,7 +430,6 @@ fun GamePlayScreen(
                     }
                 }
 
-                // Hold-to-Run Button
                 if (!hud.isMabelControlled && !hud.isHiding) {
                     var holdingRun by remember { mutableStateOf(false) }
                     Surface(
@@ -455,11 +457,11 @@ fun GamePlayScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
-                                contentDescription = "نگه داشتن برای دویدن",
+                                contentDescription = l10n(isFa, "نگه داشتن برای دویدن", "Hold to sprint"),
                                 tint = AgedParchment,
                                 modifier = Modifier.size(22.dp)
                             )
-                            Text("دویدن", style = MaterialTheme.typography.labelSmall, color = AgedParchment)
+                            Text(l10n(isFa, "دویدن", "Run"), style = MaterialTheme.typography.labelSmall, color = AgedParchment)
                         }
                     }
                 }
@@ -468,10 +470,11 @@ fun GamePlayScreen(
 
         // 6. Modal Narrative & Gameplay Overlays
         overlays.activeNote?.let { note ->
-            LoreNoteOverlay(note = note, onDismiss = onDismissOverlays)
+            LoreNoteOverlay(isFa = isFa, note = note, onDismiss = onDismissOverlays)
         }
         overlays.activeDialogue?.let { dlg ->
             DialogueOverlay(
+                isFa = isFa,
                 dialogue = dlg,
                 onChoiceSelected = onDialogueChoice,
                 onDismiss = onDismissOverlays
@@ -479,13 +482,23 @@ fun GamePlayScreen(
         }
         if (overlays.isPuzzleOpen) {
             BedroomPuzzleBoxOverlay(
+                isFa = isFa,
                 onDialClick = onPuzzleDialClick,
                 onSubmitCode = onSubmitPuzzleCode,
                 onDismiss = onDismissOverlays
             )
         }
+        if (overlays.isLibraryPuzzleOpen) {
+            LibraryBooksPuzzleOverlay(
+                isFa = isFa,
+                onBookTap = onPuzzleDialClick,
+                onSubmitSequence = onSubmitLibrarySequence,
+                onDismiss = onDismissOverlays
+            )
+        }
         if (overlays.isPauseMenuOpen) {
             PauseMenuOverlay(
+                isFa = isFa,
                 checkpointFa = engine.currentCheckpointFa,
                 onResume = onTogglePause,
                 onReloadCheckpoint = onReloadCheckpoint,
@@ -495,14 +508,17 @@ fun GamePlayScreen(
         }
         if (hud.isCaught) {
             CaughtOverlay(
+                isFa = isFa,
                 onReloadCheckpoint = onReloadCheckpoint,
                 onReturnMainMenu = onReturnMainMenu
             )
         }
         if (hud.isSliceCompleted) {
             VerticalSliceCompleteOverlay(
+                isFa = isFa,
                 endingPreview = hud.endingPreview,
                 mabelStatusHintFa = hud.mabelStatusHintFa,
+                discoveredNotesCount = hud.discoveredNotesCount,
                 onReplay = onReplaySlice,
                 onOpenCompanion = onOpenCompanion,
                 onReturnMainMenu = onReturnMainMenu

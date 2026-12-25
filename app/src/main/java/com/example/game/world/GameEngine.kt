@@ -25,6 +25,7 @@ sealed class GameUiEvent {
     data class OpenNote(val note: LoreNote) : GameUiEvent()
     data class OpenDialogue(val dialogue: DialogueNode) : GameUiEvent()
     data object OpenBedroomPuzzle : GameUiEvent()
+    data object OpenLibraryPuzzle : GameUiEvent()
     data class AutoSaveRequested(val saveData: SaveData) : GameUiEvent()
     data class PlaySfx(val sfx: SoundEffect) : GameUiEvent()
     data object TriggerHaptic : GameUiEvent()
@@ -47,11 +48,11 @@ class GameEngine(
     private val onUiEvent: (GameUiEvent) -> Unit
 ) {
     val world: VerticalSliceWorldData = VerticalSliceLevelBuilder.build()
-    val watcherAI: WatcherAI = WatcherAI(world.watcherWaypoints)
+    val watcherAI: WatcherAI = WatcherAI(world.hallwayZone)
     val trustManager: TrustManager = TrustManager()
 
     // Player (Lily) transform & movement
-    var lilyPos: Vec3 = Vec3(-2.3f, 0f, -1.8f)
+    var lilyPos: Vec3 = Vec3(-3.0f, 0f, -2.1f)
         private set
     var lilyYaw: Float = 0.55f // radians; 0 = +Z, PI/2 = +X
         private set
@@ -92,7 +93,7 @@ class GameEngine(
     var flashlightFlickerMultiplier: Float = 1.0f
         private set
 
-    // Story & Progression
+    // Story & Progression across all 6 Chapters
     val storyFlags: MutableSet<StoryFlag> = mutableSetOf()
     val inventory: MutableSet<String> = mutableSetOf()
     val discoveredNotes: MutableSet<String> = mutableSetOf()
@@ -141,14 +142,25 @@ class GameEngine(
         isSliceCompleted = false
         isPaused = false
         stamina = 1.0f
-        flashlightBattery = 0.85f
+        flashlightBattery = 0.90f
         mabelPos = world.mabelDefaultPos
         mabelYaw = 0.25f
         mabelUnpromptedTurnDone = false
-        watcherAI.reset(active = false)
+        watcherAI.configureZone(world.hallwayZone, active = false)
 
-        if (startChapter >= 2) {
-            // Direct Chapter 2 start (when unlocked)
+        fun unlockDoorImmediate(doorId: String, interactId: String) {
+            world.doors[doorId]?.let {
+                it.isUnlocked = true
+                it.openProgress = 1f
+            }
+            deactivateInteractable(interactId)
+        }
+
+        val ch = startChapter.coerceIn(1, 6)
+        currentChapterId = ch
+        for (c in 1..ch) unlockedChapters.add(c)
+
+        if (ch >= 2) {
             hasFlashlight = true
             flashlightOn = true
             storyFlags.addAll(
@@ -160,28 +172,83 @@ class GameEngine(
                     StoryFlag.HEARD_HALLWAY_STEPS
                 )
             )
-            world.interactables["item_flashlight"] = world.interactables["item_flashlight"]!!.copy(isActive = false)
-            world.interactables["puzzle_bedroom_box"] = world.interactables["puzzle_bedroom_box"]!!.copy(isActive = false)
-            world.doors[VerticalSliceLevelBuilder.BEDROOM_DOOR_ID]?.let {
-                it.isUnlocked = true
-                it.openProgress = 1f
+            deactivateInteractable("item_flashlight")
+            deactivateInteractable("puzzle_bedroom_box")
+            unlockDoorImmediate(VerticalSliceLevelBuilder.BEDROOM_DOOR_ID, "interact_door_bedroom")
+        }
+        if (ch >= 3) {
+            storyFlags.addAll(listOf(StoryFlag.SAW_WATCHER, StoryFlag.USED_MABEL_VENT, StoryFlag.FOUND_LIBRARY_KEY, StoryFlag.ENTERED_LIBRARY))
+            deactivateInteractable("key_library")
+            unlockDoorImmediate(VerticalSliceLevelBuilder.LIBRARY_DOOR_ID, "interact_door_library")
+        }
+        if (ch >= 4) {
+            storyFlags.addAll(listOf(StoryFlag.SOLVED_LIBRARY_PUZZLE, StoryFlag.UNLOCKED_BASEMENT_DOOR))
+            deactivateInteractable("puzzle_library_books")
+            unlockDoorImmediate(VerticalSliceLevelBuilder.BASEMENT_DOOR_ID, "interact_door_basement")
+        }
+        if (ch >= 5) {
+            storyFlags.addAll(listOf(StoryFlag.RESTORED_BASEMENT_POWER, StoryFlag.UNLOCKED_DOLL_ROOM_DOOR))
+            deactivateInteractable("item_fuse_1")
+            deactivateInteractable("item_fuse_2")
+            deactivateInteractable("obj_fuse_panel")
+            unlockDoorImmediate(VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID, "interact_door_doll_room")
+            mabelPos = world.mabelDollRoomPos
+            mabelYaw = PI.toFloat()
+        }
+        if (ch >= 6) {
+            storyFlags.addAll(listOf(StoryFlag.DOLL_ROOM_CHOICE_MADE, StoryFlag.UNLOCKED_FOYER_DOOR))
+            deactivateInteractable("npc_mabel_doll_room")
+            unlockDoorImmediate(VerticalSliceLevelBuilder.FOYER_DOOR_ID, "interact_door_foyer")
+            mabelPos = world.mabelFoyerPos
+            mabelYaw = PI.toFloat()
+        }
+
+        when (ch) {
+            1 -> {
+                hasFlashlight = false
+                flashlightOn = false
+                lilyPos = Vec3(-3.0f, 0f, -2.1f)
+                lilyYaw = 0.55f
+                lilyPitch = -0.04f
+                currentCheckpointFa = "اتاق خواب — بیداری"
+                showToast(tr("سرت سنگین است... روی میز کنار تخت به دنبال چراغ‌قوه بگرد.", "Your head aches... look for a flashlight on the bedside nightstand."))
             }
-            lilyPos = Vec3(0.0f, 0f, 3.0f)
-            lilyYaw = 0f
-            lilyPitch = 0f
-            currentChapterId = 2
-            currentCheckpointFa = "ورودی راهروی تاریک"
-            unlockedChapters.add(2)
-            showToast("فصل دوم: راهروهای تاریک — به صداها گوش بده...")
-        } else {
-            hasFlashlight = false
-            flashlightOn = false
-            lilyPos = Vec3(-2.3f, 0f, -1.8f)
-            lilyYaw = 0.55f
-            lilyPitch = -0.04f
-            currentChapterId = 1
-            currentCheckpointFa = "اتاق خواب — بیداری"
-            showToast("سرت سنگین است... روی میز کنار تخت به دنبال چراغ‌قوه بگرد.")
+            2 -> {
+                lilyPos = Vec3(0.0f, 0f, 4.1f)
+                lilyYaw = 0f
+                lilyPitch = 0f
+                currentCheckpointFa = "ورودی راهروی تاریک"
+                showToast(tr("مرحله دوم: راهروهای تاریک — به صداها گوش بده...", "Chapter 2: The Hallways — Listen closely to the dark..."))
+            }
+            3 -> {
+                lilyPos = Vec3(0.0f, 0f, 22.3f)
+                lilyYaw = 0f
+                lilyPitch = 0f
+                currentCheckpointFa = "ورودی کتابخانه بزرگ"
+                showToast(tr("مرحله سوم: کتابخانه — گرامافون و دفترچه روی میز مطالعه را بررسی کن.", "Chapter 3: The Library — Inspect the phonograph and ledger on the study desk."))
+            }
+            4 -> {
+                lilyPos = Vec3(0.0f, 0f, 32.2f)
+                lilyYaw = 0f
+                lilyPitch = 0f
+                currentCheckpointFa = "زیرزمین نمور"
+                showToast(tr("مرحله چهارم: زیرزمین — دو فیوز سرامیکی پیدا کن و برق تابلو را وصل کن.", "Chapter 4: The Basement — Find 2 ceramic fuses and restore breaker power."))
+            }
+            5 -> {
+                lilyPos = Vec3(0.0f, 0f, 43.2f)
+                lilyYaw = 0f
+                lilyPitch = 0f
+                currentCheckpointFa = "ورودی اتاق عروسک‌ها"
+                showToast(tr("مرحله پنجم: اتاق عروسک‌ها — شش عروسک ساکت به تو خیره شده‌اند...", "Chapter 5: The Doll Room — Six silent dolls watch from the shelves..."))
+            }
+            else -> {
+                lilyPos = Vec3(0.0f, 0f, 53.2f)
+                lilyYaw = 0f
+                lilyPitch = 0f
+                currentCheckpointFa = "سرسرای بزرگ خروجی"
+                watcherAI.configureZone(world.foyerZone, active = true)
+                showToast(tr("مرحله ششم: حقیقت نهایی — از میان ستون‌ها به درهای خروجی برس!", "Chapter 6: The Final Truth — Slip past The Watcher to the Grand Exit Doors!"))
+            }
         }
 
         currentEyeHeight = LILY_STAND_EYE_Y
@@ -206,47 +273,79 @@ class GameEngine(
         hasFlashlight = save.hasFlashlight
         flashlightOn = save.hasFlashlight && save.flashlightBattery > 0.02f
         flashlightBattery = save.flashlightBattery.coerceIn(0f, 1f)
-        currentChapterId = save.chapterId
+        currentChapterId = save.chapterId.coerceIn(1, 6)
         currentCheckpointFa = save.checkpointNameFa
         isMabelControlled = false
         isHiding = false
         activeHidingSpot = null
         isCrouching = false
         isCaught = false
-        isSliceCompleted = StoryFlag.ENTERED_LIBRARY in storyFlags
+        isSliceCompleted = StoryFlag.GAME_COMPLETED in storyFlags
         isPaused = false
 
-        // Sync world object active state from flags & inventory
-        if (hasFlashlight) {
-            deactivateInteractable("item_flashlight")
-        }
-        if (StoryFlag.SOLVED_BOX_PUZZLE in storyFlags) {
-            deactivateInteractable("puzzle_bedroom_box")
-        }
+        // Sync world state from flags & inventory
+        if (hasFlashlight) deactivateInteractable("item_flashlight")
+        if (StoryFlag.SOLVED_BOX_PUZZLE in storyFlags) deactivateInteractable("puzzle_bedroom_box")
         if (StoryFlag.UNLOCKED_BEDROOM_DOOR in storyFlags) {
-            world.doors[VerticalSliceLevelBuilder.BEDROOM_DOOR_ID]?.let {
-                it.isUnlocked = true
-                it.openProgress = 1f
-            }
+            world.doors[VerticalSliceLevelBuilder.BEDROOM_DOOR_ID]?.apply { isUnlocked = true; openProgress = 1f }
             deactivateInteractable("interact_door_bedroom")
         }
-        if (StoryFlag.FOUND_LIBRARY_KEY in storyFlags) {
-            deactivateInteractable("key_library")
-        }
+        if (StoryFlag.FOUND_LIBRARY_KEY in storyFlags) deactivateInteractable("key_library")
         if (StoryFlag.ENTERED_LIBRARY in storyFlags) {
-            world.doors[VerticalSliceLevelBuilder.LIBRARY_DOOR_ID]?.let {
-                it.isUnlocked = true
-                it.openProgress = 1f
+            world.doors[VerticalSliceLevelBuilder.LIBRARY_DOOR_ID]?.apply { isUnlocked = true; openProgress = 1f }
+            deactivateInteractable("interact_door_library")
+        }
+        if (StoryFlag.SOLVED_LIBRARY_PUZZLE in storyFlags) deactivateInteractable("puzzle_library_books")
+        if (StoryFlag.UNLOCKED_BASEMENT_DOOR in storyFlags) {
+            world.doors[VerticalSliceLevelBuilder.BASEMENT_DOOR_ID]?.apply { isUnlocked = true; openProgress = 1f }
+            deactivateInteractable("interact_door_basement")
+        }
+        if ("item_fuse_1" in inventory || StoryFlag.RESTORED_BASEMENT_POWER in storyFlags) deactivateInteractable("item_fuse_1")
+        if ("item_fuse_2" in inventory || StoryFlag.RESTORED_BASEMENT_POWER in storyFlags) deactivateInteractable("item_fuse_2")
+        if (StoryFlag.RESTORED_BASEMENT_POWER in storyFlags) {
+            deactivateInteractable("obj_fuse_panel")
+            world.doors[VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID]?.apply { isUnlocked = true; openProgress = 1f }
+            deactivateInteractable("interact_door_doll_room")
+        }
+        if (StoryFlag.DOLL_ROOM_CHOICE_MADE in storyFlags) deactivateInteractable("npc_mabel_doll_room")
+        if (StoryFlag.UNLOCKED_FOYER_DOOR in storyFlags) {
+            world.doors[VerticalSliceLevelBuilder.FOYER_DOOR_ID]?.apply { isUnlocked = true; openProgress = 1f }
+            deactivateInteractable("interact_door_foyer")
+        }
+
+        // Sync Mabel visual position and Watcher zone based on chapter
+        when {
+            currentChapterId >= 6 -> {
+                mabelPos = world.mabelFoyerPos
+                mabelYaw = PI.toFloat()
+                watcherAI.configureZone(world.foyerZone, active = !isSliceCompleted)
+            }
+            currentChapterId == 5 -> {
+                mabelPos = world.mabelDollRoomPos
+                mabelYaw = PI.toFloat()
+                watcherAI.configureZone(world.basementZone, active = false)
+            }
+            currentChapterId == 4 -> {
+                mabelPos = world.mabelDollRoomPos
+                mabelYaw = PI.toFloat()
+                watcherAI.configureZone(world.basementZone, active = StoryFlag.RESTORED_BASEMENT_POWER in storyFlags)
+            }
+            currentChapterId == 3 -> {
+                mabelPos = Vec3(-2.35f, 0f, 12.50f)
+                watcherAI.configureZone(world.hallwayZone, active = false)
+            }
+            else -> {
+                mabelPos = world.mabelDefaultPos
+                watcherAI.configureZone(world.hallwayZone, active = StoryFlag.SAW_WATCHER in storyFlags && currentChapterId == 2)
             }
         }
 
-        watcherAI.reset(active = StoryFlag.SAW_WATCHER in storyFlags && !isSliceCompleted)
         lastCheckpointSave = save
     }
 
     fun reloadLastCheckpoint() {
         loadFromSave(lastCheckpointSave)
-        showToast("بازگشت به آخرین نقطه ذخیره: $currentCheckpointFa")
+        showToast(tr("بازگشت به آخرین نقطه ذخیره: $currentCheckpointFa", "Returned to last checkpoint: ${localizedCheckpoint(currentCheckpointFa)}"))
     }
 
     fun applyLookDelta(deltaX: Float, deltaY: Float) {
@@ -264,13 +363,13 @@ class GameEngine(
 
     fun toggleFlashlight() {
         if (!hasFlashlight || isMabelControlled) {
-            if (!hasFlashlight) showToast("هنوز چراغ‌قوه را پیدا نکرده‌ای.")
+            if (!hasFlashlight) showToast(tr("هنوز چراغ‌قوه را پیدا نکرده‌ای.", "You haven't found a flashlight yet."))
             return
         }
         if (flashlightBattery <= 0.01f) {
             flashlightOn = false
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.FLASHLIGHT_CLICK))
-            showToast("باتری چراغ‌قوه تمام شده! دنبال باتری یدکی بگرد.")
+            showToast(tr("باتری چراغ‌قوه تمام شده! دنبال باتری یدکی بگرد.", "Flashlight battery depleted! Search for a spare battery."))
             return
         }
         flashlightOn = !flashlightOn
@@ -293,39 +392,37 @@ class GameEngine(
         } else if (canPossessMabelNow()) {
             enterMabelPossession()
         } else if (StoryFlag.MET_MABEL in storyFlags) {
-            // Calling Mabel when not at a vent gives a subtle story hint
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
             onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.mabelHallwayDialogue(trustManager.currentMood())))
         } else {
-            showToast("ابتدا با میبل در اتاق خواب صحبت کن.")
+            showToast(tr("ابتدا با میبل در اتاق خواب صحبت کن.", "Speak with Mabel in the bedroom first."))
         }
     }
 
     fun canPossessMabelNow(): Boolean {
         if (isMabelControlled) return true
         val vent = world.interactables["vent_mabel_gap"] ?: return false
-        return lilyPos.distanceToXZ(vent.position) <= 2.6f && StoryFlag.MET_MABEL in storyFlags
+        return lilyPos.distanceToXZ(vent.position) <= 2.9f && StoryFlag.MET_MABEL in storyFlags
     }
 
     private fun enterMabelPossession() {
         isMabelControlled = true
         isCrouching = false
         mabelPos = world.mabelVentSpawnPos
-        mabelYaw = -(PI.toFloat() / 2f) // Facing -X straight into the crawl vent
+        mabelYaw = -(PI.toFloat() / 2f) // Facing -X into the crawl vent
         mabelEyePitch = -0.05f
         storyFlags.add(StoryFlag.USED_MABEL_VENT)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
-        showToast("کنترل میبل فعال شد — از شکاف عبور کن و نشانه‌های سرخ را ببین.")
+        showToast(tr("کنترل میبل فعال شد — از شکاف عبور کن و نشانه‌های سرخ را ببین.", "Mabel control active — crawl through the vent and follow the crimson runes."))
     }
 
     fun exitMabelPossession() {
         if (!isMabelControlled) return
         isMabelControlled = false
         lilyPos = world.lilyVentReturnPos
-        // Return Mabel visually near Lily or chair
-        mabelPos = Vec3(-1.85f, 0f, 9.2f)
+        mabelPos = Vec3(-2.35f, 0f, 11.75f)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
-        showToast("کنترل به الی بازگشت.")
+        showToast(tr("کنترل به الی بازگشت.", "Control returned to Lily."))
     }
 
     fun interactWithFocused() {
@@ -343,7 +440,7 @@ class GameEngine(
                 deactivateInteractable(target.id)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.TriggerHaptic)
-                showToast("چراغ‌قوه برنجی برداشته شد. اکنون اتاق روشن‌تر است.")
+                showToast(tr("چراغ‌قوه برنجی برداشته شد. اکنون اتاق روشن‌تر است.", "Picked up the brass flashlight. The room grows clearer."))
                 saveCheckpoint("اتاق خواب — یافتن چراغ‌قوه")
             }
 
@@ -366,8 +463,13 @@ class GameEngine(
                 val noteId = target.noteId ?: return
                 val note = StoryRepository.notes[noteId] ?: return
                 discoveredNotes.add(noteId)
-                if (noteId == "note_bedroom_diary") storyFlags.add(StoryFlag.READ_BEDROOM_NOTE)
-                if (noteId == "note_mabel_origin") storyFlags.add(StoryFlag.READ_MABEL_ORIGIN_NOTE)
+                when (noteId) {
+                    "note_bedroom_diary" -> storyFlags.add(StoryFlag.READ_BEDROOM_NOTE)
+                    "note_mabel_origin" -> storyFlags.add(StoryFlag.READ_MABEL_ORIGIN_NOTE)
+                    "note_library_symbols" -> storyFlags.add(StoryFlag.READ_LIBRARY_NOTE)
+                    "note_basement_truth" -> storyFlags.add(StoryFlag.READ_BASEMENT_TRUTH)
+                    "note_doll_room_past" -> storyFlags.add(StoryFlag.READ_DOLL_ROOM_NOTE)
+                }
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.OpenNote(note))
             }
@@ -376,12 +478,83 @@ class GameEngine(
                 onUiEvent(GameUiEvent.OpenBedroomPuzzle)
             }
 
+            InteractableType.AUDIO_RECORDER -> {
+                storyFlags.add(StoryFlag.HEARD_LIBRARY_RECORDING)
+                onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
+                onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.libraryPhonographDialogue()))
+            }
+
+            InteractableType.LIBRARY_PUZZLE -> {
+                onUiEvent(GameUiEvent.OpenLibraryPuzzle)
+            }
+
+            InteractableType.FUSE_ITEM -> {
+                inventory.add(target.id)
+                deactivateInteractable(target.id)
+                onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
+                onUiEvent(GameUiEvent.TriggerHaptic)
+                val fuseCount = listOf("item_fuse_1", "item_fuse_2").count { it in inventory }
+                showToast(
+                    tr(
+                        "فیوز سرامیکی برداشته شد ($fuseCount از ۲). آن را در تابلوی برق شمال‌شرقی زیرزمین نصب کن.",
+                        "Ceramic Fuse collected ($fuseCount of 2). Install both in the North-East Breaker Panel."
+                    )
+                )
+            }
+
+            InteractableType.FUSE_PANEL -> {
+                val hasBothFuses = "item_fuse_1" in inventory && "item_fuse_2" in inventory
+                if (!hasBothFuses) {
+                    onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_LOCKED))
+                    val count = listOf("item_fuse_1", "item_fuse_2").count { it in inventory }
+                    showToast(
+                        tr(
+                            "تابلوی برق بدون فیوز کار نمی‌کند ($count از ۲ فیوز پیدا شده). لوله‌های غرب و قفسهٔ شرق زیرزمین را بگرد.",
+                            "Breaker panel missing fuses ($count of 2 found). Search the west pipes and east boiler shelf."
+                        )
+                    )
+                } else {
+                    inventory.remove("item_fuse_1")
+                    inventory.remove("item_fuse_2")
+                    inventory.add("power_restored")
+                    storyFlags.add(StoryFlag.RESTORED_BASEMENT_POWER)
+                    deactivateInteractable(target.id)
+                    // Unlock Doll Room door immediately and summon The Watcher into the Basement!
+                    world.doors[VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID]?.isUnlocked = true
+                    deactivateInteractable("interact_door_doll_room")
+                    storyFlags.add(StoryFlag.UNLOCKED_DOLL_ROOM_DOOR)
+                    watcherAI.configureZone(world.basementZone, active = true)
+                    emitNoise(target.position, radius = 14f, loudness = 1.0f)
+                    onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_UNLOCK))
+                    onUiEvent(GameUiEvent.PlaySfx(SoundEffect.WATCHER_STING))
+                    onUiEvent(GameUiEvent.TriggerHaptic)
+                    showToast(
+                        tr(
+                            "برق وصل شد و درِ اتاق عروسک‌ها باز شد! اما صدای ژنراتور «ناظر» را به زیرزمین کشاند—سریع فرار کن!",
+                            "Power restored and Doll Room unlocked! Generator noise drew The Watcher into the Basement—run!"
+                        )
+                    )
+                    saveCheckpoint("زیرزمین — وصل برق و فرار از ناظر")
+                }
+            }
+
+            InteractableType.MABEL_DOLL_ROOM -> {
+                onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
+                onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.mabelDollRoomDialogue(trustManager.currentMood())))
+            }
+
+            InteractableType.MANOR_EXIT -> {
+                onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
+                val hasTruthClues = StoryFlag.READ_BASEMENT_TRUTH in storyFlags && StoryFlag.READ_DOLL_ROOM_NOTE in storyFlags
+                onUiEvent(GameUiEvent.OpenDialogue(StoryRepository.finalManorExitDialogue(hasTruthClues)))
+            }
+
             InteractableType.BATTERY -> {
                 flashlightBattery = (flashlightBattery + 0.55f).coerceAtMost(1.0f)
                 deactivateInteractable(target.id)
                 onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                 onUiEvent(GameUiEvent.TriggerHaptic)
-                showToast("باتری یدکی جایگزین شد.")
+                showToast(tr("باتری یدکی جایگزین شد.", "Spare battery installed."))
             }
 
             InteractableType.HIDING_WARDROBE, InteractableType.HIDING_BED -> {
@@ -390,7 +563,7 @@ class GameEngine(
 
             InteractableType.MABEL_VENT -> {
                 if (StoryFlag.MET_MABEL !in storyFlags) {
-                    showToast("شکاف خیلی باریک است... شاید عروسک بتواند رد شود.")
+                    showToast(tr("شکاف خیلی باریک است... شاید عروسک بتواند رد شود.", "The gap is too narrow... maybe the doll can slip through."))
                 } else {
                     enterMabelPossession()
                 }
@@ -403,7 +576,7 @@ class GameEngine(
                     deactivateInteractable(target.id)
                     onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
                     onUiEvent(GameUiEvent.TriggerHaptic)
-                    showToast("کلید برنجی کتابخانه برداشته شد! اکنون به الی برگرد.")
+                    showToast(tr("کلید برنجی کتابخانه برداشته شد! اکنون به الی برگرد.", "Library Brass Key collected! Return control to Lily now."))
                     saveCheckpoint("راهرو — یافتن کلید کتابخانه")
                 }
             }
@@ -421,15 +594,51 @@ class GameEngine(
         deactivateInteractable("puzzle_bedroom_box")
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
         onUiEvent(GameUiEvent.TriggerHaptic)
-        showToast("قفل جعبه باز شد! کلید بلوطی اتاق خواب را برداشتی.")
+        showToast(tr("قفل جعبه باز شد! کلید بلوطی اتاق خواب را برداشتی.", "Lockbox opened! You obtained the Bedroom Oak Key."))
         saveCheckpoint("اتاق خواب — یافتن کلید در")
+    }
+
+    fun onLibraryPuzzleSolved() {
+        if (StoryFlag.SOLVED_LIBRARY_PUZZLE in storyFlags) return
+        storyFlags.add(StoryFlag.SOLVED_LIBRARY_PUZZLE)
+        inventory.add("key_basement")
+        deactivateInteractable("puzzle_library_books")
+        onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
+        onUiEvent(GameUiEvent.TriggerHaptic)
+        showToast(tr("کتاب‌های نمادین به حرکت درآمدند! کلید آهنی زیرزمین را برداشتی.", "The arcane tomes shift! You obtained the Iron Basement Key."))
+        saveCheckpoint("کتابخانه — یافتن کلید زیرزمین")
     }
 
     fun onDialogueChoiceSelected(choice: DialogueChoice) {
         trustManager.applyDelta(choice.trustDelta, "choice:${choice.id}")
         choice.grantedFlag?.let { storyFlags.add(it) }
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.MABEL_GLITCH_VOICE))
-        showToast(choice.mabelReplyFa)
+        showToast(choice.mabelReply(settings.languageFa))
+
+        // Chapter 5 Doll Room choice grants the Foyer Key!
+        if (choice.grantedFlag == StoryFlag.DOLL_ROOM_CHOICE_MADE) {
+            inventory.add("key_foyer")
+            deactivateInteractable("npc_mabel_doll_room")
+            onUiEvent(GameUiEvent.PlaySfx(SoundEffect.PICKUP))
+            onUiEvent(GameUiEvent.TriggerHaptic)
+            saveCheckpoint("اتاق عروسک‌ها — کلید سرسرای خروجی")
+            return
+        }
+
+        // Chapter 6 Grand Manor Exit Final Choice completes the 6-chapter game & unlocks an Ending!
+        if (choice.grantedFlag == StoryFlag.FINAL_CHOICE_TAKE_MABEL ||
+            choice.grantedFlag == StoryFlag.FINAL_CHOICE_LEAVE_MABEL ||
+            choice.grantedFlag == StoryFlag.FINAL_CHOICE_DEMAND_TRUTH
+        ) {
+            storyFlags.add(StoryFlag.GAME_COMPLETED)
+            isSliceCompleted = true
+            watcherAI.isActive = false
+            onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_UNLOCK))
+            onUiEvent(GameUiEvent.TriggerHaptic)
+            saveCheckpoint("پایان عمارت — حقیقت نهایی")
+            return
+        }
+
         saveCheckpoint(currentCheckpointFa)
     }
 
@@ -441,10 +650,17 @@ class GameEngine(
         val required = door.requiredKeyId
         if (required !in inventory) {
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_LOCKED))
-            val msg = if (doorId == VerticalSliceLevelBuilder.BEDROOM_DOOR_ID) {
-                "در قفل است. کلید اتاق را در جعبهٔ روی میز پیدا کن."
-            } else {
-                "درِ کتابخانه قفل است. از میبل برای عبور از دریچهٔ باریک راهرو کمک بگیر."
+            val msg = when (doorId) {
+                VerticalSliceLevelBuilder.BEDROOM_DOOR_ID ->
+                    tr("در قفل است. کلید اتاق را در جعبهٔ روی میز پیدا کن.", "Locked. Find the bedroom key inside the brass box on the desk.")
+                VerticalSliceLevelBuilder.LIBRARY_DOOR_ID ->
+                    tr("درِ کتابخانه قفل است. از میبل برای عبور از دریچهٔ باریک راهرو کمک بگیر.", "Library door is locked. Use Mabel to crawl through the narrow hallway vent.")
+                VerticalSliceLevelBuilder.BASEMENT_DOOR_ID ->
+                    tr("درِ زیرزمین قفل است. معمای سه‌نمادی کتاب‌ها را روی سکوی کتابخانه حل کن.", "Basement door is locked. Solve the 3-symbol book lectern puzzle in the Library.")
+                VerticalSliceLevelBuilder.DOLL_ROOM_DOOR_ID ->
+                    tr("قفل مغناطیسی بی‌برق است. دو فیوز سرامیکی پیدا کن و در تابلوی برق نصب کن.", "Magnetic lock unpowered. Install 2 ceramic fuses in the Basement Breaker Panel.")
+                else ->
+                    tr("درِ سرسرای خروجی قفل است. با میبل روی سکوی اتاق عروسک‌ها صحبت کن.", "Grand Foyer door is locked. Confront Mabel on the Doll Room pedestal.")
             }
             showToast(msg)
             return
@@ -454,21 +670,44 @@ class GameEngine(
         deactivateInteractable(target.id)
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.DOOR_UNLOCK))
         onUiEvent(GameUiEvent.TriggerHaptic)
-        emitNoise(target.position, radius = 7.5f, loudness = 0.8f)
+        emitNoise(target.position, radius = 8.0f, loudness = 0.85f)
 
-        if (doorId == VerticalSliceLevelBuilder.BEDROOM_DOOR_ID) {
-            storyFlags.add(StoryFlag.UNLOCKED_BEDROOM_DOOR)
-            storyFlags.add(StoryFlag.HEARD_HALLWAY_STEPS)
-            currentChapterId = 2
-            unlockedChapters.add(2)
-            showToast("در باز شد... صدای قدم‌های سنگین از انتهای راهرو می‌آید!")
-            saveCheckpoint("ورودی راهروی تاریک")
-        } else if (doorId == VerticalSliceLevelBuilder.LIBRARY_DOOR_ID) {
-            storyFlags.add(StoryFlag.ENTERED_LIBRARY)
-            isSliceCompleted = true
-            watcherAI.isActive = false
-            unlockedChapters.add(3)
-            saveCheckpoint("دروازه کتابخانه — پایان نسخه اول")
+        when (doorId) {
+            VerticalSliceLevelBuilder.BEDROOM_DOOR_ID -> {
+                storyFlags.add(StoryFlag.UNLOCKED_BEDROOM_DOOR)
+                storyFlags.add(StoryFlag.HEARD_HALLWAY_STEPS)
+                currentChapterId = 2
+                unlockedChapters.add(2)
+                showToast(tr("در باز شد... صدای قدم‌های سنگین از انتهای راهرو می‌آید!", "The door unlocks... heavy footsteps echo down the corridor!"))
+                saveCheckpoint("ورودی راهروی تاریک")
+            }
+            VerticalSliceLevelBuilder.LIBRARY_DOOR_ID -> {
+                storyFlags.add(StoryFlag.ENTERED_LIBRARY)
+                currentChapterId = 3
+                unlockedChapters.add(3)
+                watcherAI.isActive = false
+                showToast(tr("مرحله سوم: کتابخانه — درِ سنگین پشت سرت آرام گرفت. میز مطالعه را بگرد.", "Chapter 3: The Library — The hall grows quiet behind you. Inspect the study desk."))
+                saveCheckpoint("ورودی کتابخانه بزرگ")
+            }
+            VerticalSliceLevelBuilder.BASEMENT_DOOR_ID -> {
+                storyFlags.add(StoryFlag.UNLOCKED_BASEMENT_DOOR)
+                currentChapterId = 4
+                unlockedChapters.add(4)
+                watcherAI.configureZone(world.basementZone, active = false)
+                showToast(tr("مرحله چهارم: زیرزمین نمور — دو فیوز سرامیکی و پروندهٔ آزمایشگاه را پیدا کن.", "Chapter 4: The Damp Basement — Find 2 ceramic fuses and the lab dossier."))
+                saveCheckpoint("زیرزمین نمور")
+            }
+            VerticalSliceLevelBuilder.FOYER_DOOR_ID -> {
+                storyFlags.add(StoryFlag.UNLOCKED_FOYER_DOOR)
+                currentChapterId = 6
+                unlockedChapters.add(6)
+                mabelPos = world.mabelFoyerPos
+                mabelYaw = PI.toFloat()
+                watcherAI.configureZone(world.foyerZone, active = true)
+                onUiEvent(GameUiEvent.PlaySfx(SoundEffect.WATCHER_STING))
+                showToast(tr("مرحله ششم: سرسرای خروجی! «ناظر» پشت ستون‌هاست—خودت را به درهای بزرگ برسان!", "Chapter 6: Grand Exit Foyer! The Watcher stalks the pillars—reach the Grand Doors!"))
+                saveCheckpoint("سرسرای بزرگ خروجی")
+            }
         }
     }
 
@@ -483,7 +722,7 @@ class GameEngine(
             storyFlags.add(StoryFlag.HID_FROM_WATCHER)
         }
         onUiEvent(GameUiEvent.PlaySfx(SoundEffect.HIDE_RUSTLE))
-        showToast("نفس‌ات را حبس کن... (${spot.titleFa})")
+        showToast(tr("نفس‌ات را حبس کن... (${spot.titleFa})", "Hold your breath... (${spot.titleEn})"))
     }
 
     private fun exitHidingSpot() {
@@ -519,7 +758,7 @@ class GameEngine(
         }
 
         // Subtle eerie Mabel unprompted head turn when Lily looks away in bedroom
-        if (!isMabelControlled && StoryFlag.MET_MABEL in storyFlags && !mabelUnpromptedTurnDone) {
+        if (!isMabelControlled && currentChapterId == 1 && StoryFlag.MET_MABEL in storyFlags && !mabelUnpromptedTurnDone) {
             val toMabelX = mabelPos.x - lilyPos.x
             val toMabelZ = mabelPos.z - lilyPos.z
             val lookDot = sin(lilyYaw) * toMabelX + cos(lilyYaw) * toMabelZ
@@ -529,10 +768,8 @@ class GameEngine(
             }
         }
 
-        // Update Flashlight battery & low-battery cinematic flicker
         updateFlashlight(dt)
 
-        // Update Movement & Collision
         val activeColliders = collectActiveColliders()
         if (isMabelControlled) {
             updateMabelMovement(dt, activeColliders)
@@ -540,17 +777,30 @@ class GameEngine(
             updateLilyMovement(dt, activeColliders)
         } else {
             walkSpeedFactor = 0f
-            val targetH = if (activeHidingSpot?.type == InteractableType.HIDING_BED) 0.48f else 1.15f
+            val targetH = if (activeHidingSpot?.type == InteractableType.HIDING_BED) 0.48f else 1.18f
             currentEyeHeight += (targetH - currentEyeHeight) * minOf(1f, dt * 8f)
         }
 
-        // Trigger THE WATCHER dramatic first appearance when stepping into hallway
-        if (!watcherAI.isActive && !isMabelControlled && lilyPos.z >= 3.55f) {
-            watcherAI.reset(active = true)
-            storyFlags.add(StoryFlag.SAW_WATCHER)
-            onUiEvent(GameUiEvent.PlaySfx(SoundEffect.WATCHER_STING))
-            onUiEvent(GameUiEvent.TriggerHaptic)
-            showToast("سایه‌ای بلندقد در انتهای راهرو حرکت کرد! بی‌صدا باش یا در کمد مخفی شو.")
+        // Seamless spatial chapter triggers when walking across unlocked thresholds
+        if (!isMabelControlled) {
+            // Chapter 2 Hallway Watcher First Appearance
+            if (currentChapterId == 2 && !watcherAI.isActive && lilyPos.z in 4.8f..20.4f && StoryFlag.ENTERED_LIBRARY !in storyFlags) {
+                watcherAI.configureZone(world.hallwayZone, active = true)
+                storyFlags.add(StoryFlag.SAW_WATCHER)
+                onUiEvent(GameUiEvent.PlaySfx(SoundEffect.WATCHER_STING))
+                onUiEvent(GameUiEvent.TriggerHaptic)
+                showToast(tr("سایه‌ای بلندقد در انتهای راهرو حرکت کرد! بی‌صدا باش یا در کمد مخفی شو.", "A tall shadow stirred at the end of the hall! Stay quiet or hide inside a wardrobe."))
+            }
+            // Entering Chapter 5 Doll Room safely shuts off Basement Watcher & positions Mabel on the central pedestal
+            if (currentChapterId == 4 && lilyPos.z >= 42.4f) {
+                currentChapterId = 5
+                unlockedChapters.add(5)
+                watcherAI.isActive = false
+                mabelPos = world.mabelDollRoomPos
+                mabelYaw = PI.toFloat()
+                showToast(tr("مرحله پنجم: اتاق عروسک‌ها — شش عروسک ساکت روی قفسه‌ها نشسته‌اند و میبل روی سکو منتظر توست.", "Chapter 5: The Doll Room — Six silent dolls line the shelves while Mabel waits on the pedestal."))
+                saveCheckpoint("ورودی اتاق عروسک‌ها")
+            }
         }
 
         // Update Watcher AI
@@ -563,7 +813,7 @@ class GameEngine(
             solidColliders = activeColliders
         )
         watcherDangerLevel = aiResult.dangerLevel
-        if (watcherAI.didStepThisFrame && aiResult.distanceToPlayer < 14f) {
+        if (watcherAI.didStepThisFrame && aiResult.distanceToPlayer < 16f) {
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.FOOTSTEP_WATCHER))
         }
 
@@ -572,9 +822,9 @@ class GameEngine(
         if (watcherAI.isActive && aiResult.dangerLevel > 0.62f && mabelWarningCooldown <= 0f && !isHiding) {
             mabelWarningCooldown = 14f
             if (trustManager.isWarningReliable()) {
-                showToast("میبل: «هیس! نزدیک شده... سریع توی کمد قایم شو!»")
+                showToast(tr("میبل: «هیس! نزدیک شده... سریع توی کمد یا پشت ستون قایم شو!»", "Mabel: \"Shh! He's close... hide inside a wardrobe or behind a pillar!\""))
             } else {
-                showToast("میبل: «خِش... نترس، فقط صدای باد است... یا شاید نه؟»")
+                showToast(tr("میبل: «خِش... نترس، فقط صدای باد است... یا شاید نه؟»", "Mabel: \"Kshh... don't worry, it's only the wind... or is it?\""))
             }
         }
 
@@ -584,17 +834,16 @@ class GameEngine(
             onUiEvent(GameUiEvent.TriggerHaptic)
         }
 
-        // Update focused interactable
         focusedInteractable = findFocusedInteractable()
     }
 
     private fun updateFlashlight(dt: Float) {
         if (flashlightOn && hasFlashlight && !isMabelControlled) {
-            flashlightBattery = (flashlightBattery - dt * 0.0045f).coerceAtLeast(0f)
+            flashlightBattery = (flashlightBattery - dt * 0.0036f).coerceAtLeast(0f)
             if (flashlightBattery <= 0f) {
                 flashlightOn = false
                 flashlightFlickerMultiplier = 0f
-                showToast("باتری چراغ‌قوه تمام شد.")
+                showToast(tr("باتری چراغ‌قوه تمام شد.", "Flashlight battery ran out."))
             } else if (flashlightBattery < 0.18f) {
                 val wave = sin(elapsedTime * 27f) * sin(elapsedTime * 11.3f)
                 flashlightFlickerMultiplier = if (wave > 0.55f) 0.25f else 0.92f
@@ -627,14 +876,13 @@ class GameEngine(
         }
 
         if (canRun) {
-            stamina = (stamina - dt * 0.28f).coerceAtLeast(0f)
+            stamina = (stamina - dt * 0.25f).coerceAtLeast(0f)
         } else {
             stamina = (stamina + dt * 0.18f).coerceAtMost(1f)
         }
 
         val sinY = sin(lilyYaw)
         val cosY = cos(lilyYaw)
-        // Forward is (sin(yaw), cos(yaw)), Right is (-cos(yaw), sin(yaw)) in our right-handed camera
         val moveWorldX = (sinY * normY - cosY * normX) * speed * dt
         val moveWorldZ = (cosY * normY + sinY * normX) * speed * dt
 
@@ -643,11 +891,11 @@ class GameEngine(
         walkSpeedFactor = (speed / LILY_RUN_SPEED).coerceIn(0.2f, 1f)
         headBobPhase += dt * (if (canRun) 11.5f else 7.2f)
         lilyStepAccum += dt * speed
-        if (lilyStepAccum >= 1.05f) {
+        if (lilyStepAccum >= 1.15f) {
             lilyStepAccum = 0f
             onUiEvent(GameUiEvent.PlaySfx(SoundEffect.FOOTSTEP_LILY))
             val noiseRadius = when {
-                canRun -> 9.2f
+                canRun -> 10.0f
                 isCrouching -> 0.8f
                 else -> 2.8f
             }
@@ -670,20 +918,15 @@ class GameEngine(
         val moveWorldZ = (cosY * normY + sinY * normX) * MABEL_SPEED * dt
 
         val next = moveWithSlidingCollision(mabelPos, moveWorldX, moveWorldZ, MABEL_RADIUS, colliders, isMabel = true)
-        // Keep Mabel safely bounded inside the vent alcove & hallway vent entry so player never gets lost
         mabelPos = Vec3(
-            x = next.x.coerceIn(-4.95f, -1.15f),
+            x = next.x.coerceIn(-6.50f, -1.60f),
             y = 0f,
-            z = next.z.coerceIn(8.35f, 11.20f)
+            z = next.z.coerceIn(10.75f, 14.25f)
         )
         walkSpeedFactor = 0.45f
         headBobPhase += dt * 8.5f
     }
 
-    /**
-     * Smooth axis-separated sliding collision against all solid AABBs.
-     * Prevents player from getting stuck in corners or passing through walls.
-     */
     fun moveWithSlidingCollision(
         current: Vec3,
         dx: Float,
@@ -694,24 +937,13 @@ class GameEngine(
     ): Vec3 {
         var newX = current.x + dx
         var newZ = current.z
-
-        if (collidesAny(newX, newZ, radius, colliders, isMabel)) {
-            newX = current.x
-        }
+        if (collidesAny(newX, newZ, radius, colliders, isMabel)) newX = current.x
         newZ = current.z + dz
-        if (collidesAny(newX, newZ, radius, colliders, isMabel)) {
-            newZ = current.z
-        }
+        if (collidesAny(newX, newZ, radius, colliders, isMabel)) newZ = current.z
         return Vec3(newX, current.y, newZ)
     }
 
-    private fun collidesAny(
-        x: Float,
-        z: Float,
-        radius: Float,
-        colliders: List<AABB>,
-        isMabel: Boolean
-    ): Boolean {
+    private fun collidesAny(x: Float, z: Float, radius: Float, colliders: List<AABB>, isMabel: Boolean): Boolean {
         for (box in colliders) {
             if (isMabel && !box.blocksMabel) continue
             if (box.intersectsCircleXZ(x, z, radius)) return true
@@ -752,7 +984,7 @@ class GameEngine(
             val dz = obj.position.z - actorPos.z
             val len = maxOf(sqrt(dx * dx + dz * dz), 0.001f)
             val dot = (dx / len) * fwdX + (dz / len) * fwdZ
-            if (dot < 0.30f && dist > 0.9f) continue
+            if (dot < 0.25f && dist > 1.0f) continue
 
             val score = dist - dot * 0.65f
             if (score < bestScore) {
@@ -778,30 +1010,55 @@ class GameEngine(
     fun cameraPitch(): Float = if (isMabelControlled) mabelEyePitch else lilyPitch
 
     fun activeFlashlightIntensity(): Float {
-        if (isMabelControlled) return 0.42f // Subtle eerie ambient eye glow for Mabel
+        if (isMabelControlled) return 0.45f
         if (!hasFlashlight || !flashlightOn) return 0f
-        return (1.25f * flashlightFlickerMultiplier).coerceAtLeast(0f)
+        return (1.35f * flashlightFlickerMultiplier).coerceAtLeast(0f)
     }
 
     fun snapshotHud(): HudSnapshot {
-        val invLabels = inventory.map { id ->
+        val isFa = settings.languageFa
+        val invLabels = inventory.mapNotNull { id ->
             when (id) {
-                "key_bedroom" -> "کلید اتاق خواب"
-                "key_library" -> "کلید کتابخانه"
-                else -> id
+                "key_bedroom" -> tr("کلید اتاق خواب", "Bedroom Key")
+                "key_library" -> tr("کلید کتابخانه", "Library Key")
+                "key_basement" -> tr("کلید زیرزمین", "Basement Key")
+                "item_fuse_1" -> tr("فیوز برق ۱", "Fuse #1")
+                "item_fuse_2" -> tr("فیوز برق ۲", "Fuse #2")
+                "power_restored" -> tr("برق زیرزمین وصل شد", "Basement Power On")
+                "key_foyer" -> tr("کلید سرسرای خروجی", "Grand Foyer Key")
+                else -> null
             }
         }
         val objective = when {
-            isSliceCompleted -> "به درِ کتابخانه رسیدی — نسخه آزمایشی فاز ۱ تکمیل شد."
-            StoryFlag.FOUND_LIBRARY_KEY in storyFlags -> "به انتهای راهرو برو و درِ کتابخانه را باز کن."
-            isMabelControlled -> "از شکاف عبور کن، نشانه‌های سرخ را دنبال کن و کلید کتابخانه را بردار."
-            StoryFlag.UNLOCKED_BEDROOM_DOOR in storyFlags -> "در راهروی تاریک از ناظر پنهان شو و راهی برای باز کردن درِ کتابخانه بیاب."
-            "key_bedroom" in inventory -> "با کلید بلوطی، درِ اتاق خواب را باز کن."
-            StoryFlag.MET_MABEL in storyFlags -> "میز تحریر را بررسی کن و قفل جعبه برنجی را بگشا."
-            hasFlashlight -> "اتاق را بگرد؛ با میبل روی صندلی صحبت کن و به آینه نگاه بینداز."
-            else -> "روی میز کنار تخت به دنبال چراغ‌قوه بگرد."
+            isSliceCompleted -> tr("داستان THE LOST EYE به پایان رسید.", "THE LOST EYE story concluded.")
+            currentChapterId == 6 -> tr("از میان ستون‌های سرسرا از ناظر بگریز و به درهای بزرگ خروجی برس.", "Slip past The Watcher through the foyer pillars to the Grand Exit Doors.")
+            currentChapterId == 5 && "key_foyer" in inventory -> tr("با کلید سرسرا، درِ شمالی اتاق عروسک‌ها را بگشا.", "Unlock the north Foyer door with the Grand Foyer Key.")
+            currentChapterId == 5 -> tr("دفترچه عروسک‌ساز را بخوان و با میبل روی سکوی میانی روبه‌رو شو.", "Read the Dollmaker's journal and confront Mabel on the central pedestal.")
+            currentChapterId == 4 && StoryFlag.RESTORED_BASEMENT_POWER in storyFlags -> tr("از ناظر فرار کن و از درِ بازشدهٔ اتاق عروسک‌ها عبور کن!", "Evade The Watcher and sprint through the unlocked Doll Room door!")
+            currentChapterId == 4 -> {
+                val fc = listOf("item_fuse_1", "item_fuse_2").count { it in inventory }
+                tr("دو فیوز سرامیکی پیدا کن ($fc/2)، پروندهٔ آزمایشگاه را بخوان و برق تابلو را وصل کن.", "Find 2 ceramic fuses ($fc/2), read the lab file, and restore breaker power.")
+            }
+            currentChapterId == 3 && "key_basement" in inventory -> tr("با کلید آهنی، درِ زیرزمین را در شمال کتابخانه باز کن.", "Unlock the north Iron Basement door with the Basement Key.")
+            currentChapterId == 3 -> tr("نوار گرامافون و دفترچه کتابدار را بررسی کن و معمای کتاب‌ها را حل کن.", "Play the phonograph, read the ledger, and solve the book lectern puzzle.")
+            StoryFlag.FOUND_LIBRARY_KEY in storyFlags -> tr("به انتهای راهرو برو و درِ کتابخانه را باز کن.", "Head to the end of the corridor and unlock the Library door.")
+            isMabelControlled -> tr("از شکاف عبور کن، نشانه‌های سرخ را دنبال کن و کلید کتابخانه را بردار.", "Crawl through the vent, follow the crimson runes, and grab the Library Key.")
+            StoryFlag.UNLOCKED_BEDROOM_DOOR in storyFlags -> tr("در راهروی تاریک از ناظر پنهان شو و راهی برای باز کردن درِ کتابخانه بیاب.", "Hide from The Watcher in the dark hallway and find a way to unlock the Library.")
+            "key_bedroom" in inventory -> tr("با کلید بلوطی، درِ اتاق خواب را باز کن.", "Unlock the oak bedroom door with your key.")
+            StoryFlag.MET_MABEL in storyFlags -> tr("میز تحریر را بررسی کن و قفل جعبه برنجی را بگشا.", "Inspect the writing desk and open the brass lockbox.")
+            hasFlashlight -> tr("اتاق را بگرد؛ با میبل روی صندلی صحبت کن و به آینه نگاه بینداز.", "Explore the room; speak with Mabel on the chair and check the mirror.")
+            else -> tr("روی میز کنار تخت به دنبال چراغ‌قوه بگرد.", "Search the bedside nightstand for a flashlight.")
         }
-        val chapterTitle = if (currentChapterId == 1) "مرحله اول: بیداری" else "مرحله دوم: راهروهای تاریک"
+
+        val chapterTitle = when (currentChapterId) {
+            1 -> tr("مرحله ۱: بیداری", "Chapter 1: AWAKENING")
+            2 -> tr("مرحله ۲: راهروهای تاریک", "Chapter 2: THE HALLWAYS")
+            3 -> tr("مرحله ۳: کتابخانه", "Chapter 3: THE LIBRARY")
+            4 -> tr("مرحله ۴: زیرزمین", "Chapter 4: THE BASEMENT")
+            5 -> tr("مرحله ۵: اتاق عروسک‌ها", "Chapter 5: THE DOLL ROOM")
+            else -> tr("مرحله ۶: حقیقت نهایی", "Chapter 6: THE FINAL TRUTH")
+        }
+
         val endingPreview = if (isSliceCompleted) {
             EndingEvaluator.evaluate(trustManager.score, storyFlags, discoveredNotes.size)
         } else null
@@ -815,10 +1072,10 @@ class GameEngine(
             stamina = stamina,
             isCrouching = isCrouching,
             isHiding = isHiding,
-            hidingSpotNameFa = activeHidingSpot?.titleFa ?: "",
+            hidingSpotNameFa = activeHidingSpot?.title(isFa) ?: "",
             isMabelControlled = isMabelControlled,
             canPossessMabelHere = canPossessMabelNow(),
-            mabelStatusHintFa = if (StoryFlag.MET_MABEL in storyFlags) trustManager.currentMood().statusHintFa else "",
+            mabelStatusHintFa = if (StoryFlag.MET_MABEL in storyFlags) trustManager.currentMood().statusHint(isFa) else "",
             mabelEyePulse = if (watcherDangerLevel > 0.35f) watcherDangerLevel else 0.15f,
             focusedInteractable = focusedInteractable,
             watcherDangerLevel = watcherDangerLevel,
@@ -826,10 +1083,33 @@ class GameEngine(
             watcherActive = watcherAI.isActive,
             toastMessageFa = toastMessage,
             inventoryNamesFa = invLabels,
+            discoveredNotesCount = discoveredNotes.size,
             isCaught = isCaught,
             isSliceCompleted = isSliceCompleted,
             endingPreview = endingPreview
         )
+    }
+
+    private fun tr(fa: String, en: String): String = if (settings.languageFa) fa else en
+
+    fun localizedCheckpoint(checkpointFa: String = currentCheckpointFa): String {
+        if (settings.languageFa) return checkpointFa
+        return when (checkpointFa) {
+            "اتاق خواب — بیداری" -> "Bedroom — Awakening"
+            "اتاق خواب — یافتن چراغ‌قوه" -> "Bedroom — Found Flashlight"
+            "اتاق خواب — یافتن کلید در" -> "Bedroom — Found Door Key"
+            "ورودی راهروی تاریک" -> "Dark Hallway Entrance"
+            "راهرو — یافتن کلید کتابخانه" -> "Hallway — Found Library Key"
+            "ورودی کتابخانه بزرگ" -> "Grand Library Entrance"
+            "کتابخانه — یافتن کلید زیرزمین" -> "Library — Found Basement Key"
+            "زیرزمین نمور" -> "Damp Basement"
+            "زیرزمین — وصل برق و فرار از ناظر" -> "Basement — Power Restored"
+            "ورودی اتاق عروسک‌ها" -> "Doll Room Entrance"
+            "اتاق عروسک‌ها — کلید سرسرای خروجی" -> "Doll Room — Grand Foyer Key"
+            "سرسرای بزرگ خروجی" -> "Grand Exit Foyer"
+            "پایان عمارت — حقیقت نهایی" -> "Manor Ending — Final Truth"
+            else -> checkpointFa
+        }
     }
 
     fun buildSaveData(): SaveData = SaveData(
@@ -857,7 +1137,7 @@ class GameEngine(
 
     private fun showToast(messageFa: String) {
         toastMessage = messageFa
-        toastTimer = 5.2f
+        toastTimer = 5.5f
     }
 
     private fun deactivateInteractable(id: String) {
@@ -875,14 +1155,14 @@ class GameEngine(
     }
 
     companion object {
-        const val LILY_STAND_EYE_Y = 1.32f
-        const val LILY_CROUCH_EYE_Y = 0.72f
-        const val MABEL_EYE_Y = 0.42f
-        const val LILY_WALK_SPEED = 2.15f
-        const val LILY_RUN_SPEED = 3.55f
-        const val LILY_CROUCH_SPEED = 1.25f
-        const val MABEL_SPEED = 1.65f
-        const val LILY_RADIUS = 0.32f
+        const val LILY_STAND_EYE_Y = 1.38f
+        const val LILY_CROUCH_EYE_Y = 0.76f
+        const val MABEL_EYE_Y = 0.44f
+        const val LILY_WALK_SPEED = 2.45f
+        const val LILY_RUN_SPEED = 3.95f
+        const val LILY_CROUCH_SPEED = 1.40f
+        const val MABEL_SPEED = 1.85f
+        const val LILY_RADIUS = 0.34f
         const val MABEL_RADIUS = 0.18f
     }
 }

@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.game.model.DialogueChoice
@@ -55,6 +54,8 @@ import com.example.game.model.DialogueNode
 import com.example.game.model.EndingType
 import com.example.game.model.LoreNote
 import com.example.game.story.StoryRepository
+import com.example.ui.l10n
+import com.example.ui.localizeCheckpoint
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AshFog
 import com.example.ui.theme.CrimsonGlow
@@ -69,6 +70,7 @@ import com.example.ui.theme.WeatheredBorder
 
 @Composable
 fun LoreNoteOverlay(
+    isFa: Boolean,
     note: LoreNote,
     onDismiss: () -> Unit
 ) {
@@ -96,14 +98,14 @@ fun LoreNoteOverlay(
                     Icon(Icons.Filled.AutoStories, contentDescription = null, tint = TarnishedBrass)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = note.titleFa,
+                        text = note.title(isFa),
                         style = MaterialTheme.typography.headlineMedium,
                         color = TarnishedBrass
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = note.locationFa,
+                    text = note.location(isFa),
                     style = MaterialTheme.typography.labelSmall,
                     color = AshFog
                 )
@@ -112,7 +114,7 @@ fun LoreNoteOverlay(
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
                 Text(
-                    text = note.bodyFa,
+                    text = note.body(isFa),
                     style = MaterialTheme.typography.bodyLarge,
                     color = AgedParchment
                 )
@@ -125,7 +127,7 @@ fun LoreNoteOverlay(
                         .testTag("close_note_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
                 ) {
-                    Text("ثبت در دفترچه سرنخ‌ها و بستن")
+                    Text(l10n(isFa, "ثبت در دفترچه سرنخ‌ها و بستن", "Log in Clues Notebook & Close"))
                 }
             }
         }
@@ -134,6 +136,7 @@ fun LoreNoteOverlay(
 
 @Composable
 fun DialogueOverlay(
+    isFa: Boolean,
     dialogue: DialogueNode,
     onChoiceSelected: (DialogueChoice) -> Unit,
     onDismiss: () -> Unit
@@ -164,7 +167,7 @@ fun DialogueOverlay(
                         shape = MaterialTheme.shapes.extraSmall
                     ) {
                         Text(
-                            text = dialogue.speakerFa,
+                            text = dialogue.speaker(isFa),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (dialogue.isMabel) MabelAmberEye else TarnishedBrass,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -173,7 +176,7 @@ fun DialogueOverlay(
                     if (dialogue.isMabel) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "[صدای خش‌دار رباتیک]",
+                            text = l10n(isFa, "[صدای خش‌دار رباتیک]", "[Raspy Static Voice]"),
                             style = MaterialTheme.typography.labelSmall,
                             color = AshFog
                         )
@@ -182,7 +185,7 @@ fun DialogueOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = dialogue.textFa,
+                    text = dialogue.text(isFa),
                     style = MaterialTheme.typography.bodyLarge,
                     color = AgedParchment
                 )
@@ -198,7 +201,7 @@ fun DialogueOverlay(
                             .testTag("dialogue_continue_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
                     ) {
-                        Text("ادامه")
+                        Text(l10n(isFa, "ادامه", "Continue"))
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -215,7 +218,7 @@ fun DialogueOverlay(
                                 border = BorderStroke(1.dp, TarnishedBrass.copy(alpha = 0.65f))
                             ) {
                                 Text(
-                                    text = choice.labelFa,
+                                    text = choice.label(isFa),
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(vertical = 6.dp)
                                 )
@@ -230,6 +233,7 @@ fun DialogueOverlay(
 
 @Composable
 fun BedroomPuzzleBoxOverlay(
+    isFa: Boolean,
     onDialClick: () -> Unit,
     onSubmitCode: (String) -> Boolean,
     onDismiss: () -> Unit
@@ -239,6 +243,7 @@ fun BedroomPuzzleBoxOverlay(
     var d3 by remember { mutableIntStateOf(0) }
     var hintIndex by remember { mutableIntStateOf(0) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    val hints = StoryRepository.bedroomBoxHints(isFa)
 
     Box(
         modifier = Modifier
@@ -264,12 +269,16 @@ fun BedroomPuzzleBoxOverlay(
                 Icon(Icons.Filled.Key, contentDescription = null, tint = TarnishedBrass, modifier = Modifier.size(30.dp))
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "قفل سه‌رقمی جعبه برنجی",
+                    text = l10n(isFa, "قفل سه‌رقمی جعبه برنجی", "3-Digit Brass Lockbox"),
                     style = MaterialTheme.typography.headlineMedium,
                     color = AgedParchment
                 )
                 Text(
-                    text = "چرخ‌دنده‌ها را بر اساس سرنخ یادداشت تنظیم کنید.",
+                    text = l10n(
+                        isFa,
+                        "چرخ‌دنده‌ها را بر اساس سرنخ یادداشت تنظیم کنید.",
+                        "Align the dials using the clue from the desk diary."
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AshFog,
                     textAlign = TextAlign.Center
@@ -277,29 +286,62 @@ fun BedroomPuzzleBoxOverlay(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // 3 Tactile Dial Steppers (guaranteed >= 48dp touch targets)
+                // 3 Tactile Dial Steppers (ordered naturally left-to-right for reading direction)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LockDialColumn(
-                        label = "سایه",
-                        value = d3,
-                        onInc = { d3 = (d3 + 1) % 10; errorMsg = null; onDialClick() },
-                        onDec = { d3 = (d3 + 9) % 10; errorMsg = null; onDialClick() }
-                    )
-                    LockDialColumn(
-                        label = "چشم",
-                        value = d2,
-                        onInc = { d2 = (d2 + 1) % 10; errorMsg = null; onDialClick() },
-                        onDec = { d2 = (d2 + 9) % 10; errorMsg = null; onDialClick() }
-                    )
-                    LockDialColumn(
-                        label = "ضربه",
-                        value = d1,
-                        onInc = { d1 = (d1 + 1) % 10; errorMsg = null; onDialClick() },
-                        onDec = { d1 = (d1 + 9) % 10; errorMsg = null; onDialClick() }
-                    )
+                    if (isFa) {
+                        LockDialColumn(
+                            label = "سایه",
+                            value = d3,
+                            incCd = "افزایش عدد",
+                            decCd = "کاهش عدد",
+                            onInc = { d3 = (d3 + 1) % 10; errorMsg = null; onDialClick() },
+                            onDec = { d3 = (d3 + 9) % 10; errorMsg = null; onDialClick() }
+                        )
+                        LockDialColumn(
+                            label = "چشم",
+                            value = d2,
+                            incCd = "افزایش عدد",
+                            decCd = "کاهش عدد",
+                            onInc = { d2 = (d2 + 1) % 10; errorMsg = null; onDialClick() },
+                            onDec = { d2 = (d2 + 9) % 10; errorMsg = null; onDialClick() }
+                        )
+                        LockDialColumn(
+                            label = "ضربه",
+                            value = d1,
+                            incCd = "افزایش عدد",
+                            decCd = "کاهش عدد",
+                            onInc = { d1 = (d1 + 1) % 10; errorMsg = null; onDialClick() },
+                            onDec = { d1 = (d1 + 9) % 10; errorMsg = null; onDialClick() }
+                        )
+                    } else {
+                        LockDialColumn(
+                            label = "Knocks",
+                            value = d1,
+                            incCd = "Increase digit",
+                            decCd = "Decrease digit",
+                            onInc = { d1 = (d1 + 1) % 10; errorMsg = null; onDialClick() },
+                            onDec = { d1 = (d1 + 9) % 10; errorMsg = null; onDialClick() }
+                        )
+                        LockDialColumn(
+                            label = "Eye",
+                            value = d2,
+                            incCd = "Increase digit",
+                            decCd = "Decrease digit",
+                            onInc = { d2 = (d2 + 1) % 10; errorMsg = null; onDialClick() },
+                            onDec = { d2 = (d2 + 9) % 10; errorMsg = null; onDialClick() }
+                        )
+                        LockDialColumn(
+                            label = "Shadows",
+                            value = d3,
+                            incCd = "Increase digit",
+                            decCd = "Decrease digit",
+                            onInc = { d3 = (d3 + 1) % 10; errorMsg = null; onDialClick() },
+                            onDec = { d3 = (d3 + 9) % 10; errorMsg = null; onDialClick() }
+                        )
+                    }
                 }
 
                 if (errorMsg != null) {
@@ -320,7 +362,7 @@ fun BedroomPuzzleBoxOverlay(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = StoryRepository.bedroomBoxHints[hintIndex - 1],
+                            text = hints[hintIndex - 1],
                             style = MaterialTheme.typography.bodyMedium,
                             color = DustyIvory,
                             modifier = Modifier.padding(12.dp)
@@ -334,7 +376,11 @@ fun BedroomPuzzleBoxOverlay(
                     onClick = {
                         val entered = "$d1$d2$d3"
                         if (!onSubmitCode(entered)) {
-                            errorMsg = "قفل تکان نخورد... ترکیب اعداد اشتباه است."
+                            errorMsg = l10n(
+                                isFa,
+                                "قفل تکان نخورد... ترکیب اعداد اشتباه است.",
+                                "The lock won't budge... wrong combination."
+                            )
                         }
                     },
                     modifier = Modifier
@@ -343,7 +389,7 @@ fun BedroomPuzzleBoxOverlay(
                         .testTag("unlock_puzzle_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
                 ) {
-                    Text("امتحان رمز و باز کردن قفل")
+                    Text(l10n(isFa, "امتحان رمز و باز کردن قفل", "Try Code & Unlock"))
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -354,7 +400,7 @@ fun BedroomPuzzleBoxOverlay(
                 ) {
                     TextButton(
                         onClick = {
-                            if (hintIndex < StoryRepository.bedroomBoxHints.size) {
+                            if (hintIndex < hints.size) {
                                 hintIndex += 1
                             }
                         },
@@ -363,12 +409,16 @@ fun BedroomPuzzleBoxOverlay(
                         Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = TarnishedBrass, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (hintIndex < StoryRepository.bedroomBoxHints.size) "راهنمای تدریجی (${hintIndex + 1}/3)" else "همه راهنماها دیده شد",
+                            text = if (hintIndex < hints.size) {
+                                l10n(isFa, "راهنمای تدریجی (${hintIndex + 1}/3)", "Progressive Hint (${hintIndex + 1}/3)")
+                            } else {
+                                l10n(isFa, "همه راهنماها دیده شد", "All hints revealed")
+                            },
                             color = TarnishedBrass
                         )
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("بستن", color = AshFog)
+                        Text(l10n(isFa, "بستن", "Close"), color = AshFog)
                     }
                 }
             }
@@ -380,6 +430,8 @@ fun BedroomPuzzleBoxOverlay(
 private fun LockDialColumn(
     label: String,
     value: Int,
+    incCd: String,
+    decCd: String,
     onInc: () -> Unit,
     onDec: () -> Unit
 ) {
@@ -393,7 +445,7 @@ private fun LockDialColumn(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onInc) {
-                    Icon(Icons.Filled.Add, contentDescription = "افزایش عدد", tint = TarnishedBrass)
+                    Icon(Icons.Filled.Add, contentDescription = incCd, tint = TarnishedBrass)
                 }
                 Text(
                     text = value.toString(),
@@ -402,7 +454,206 @@ private fun LockDialColumn(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
                 IconButton(onClick = onDec) {
-                    Icon(Icons.Filled.Remove, contentDescription = "کاهش عدد", tint = TarnishedBrass)
+                    Icon(Icons.Filled.Remove, contentDescription = decCd, tint = TarnishedBrass)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryBooksPuzzleOverlay(
+    isFa: Boolean,
+    onBookTap: () -> Unit,
+    onSubmitSequence: (List<String>) -> Boolean,
+    onDismiss: () -> Unit
+) {
+    var selected by remember { mutableStateOf<List<String>>(emptyList()) }
+    var hintIndex by remember { mutableIntStateOf(0) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val hints = StoryRepository.libraryPuzzleHints(isFa)
+
+    val books = listOf(
+        Triple("MOON", "کتاب ماه", "Tome of Moon"),
+        Triple("EYE", "کتاب چشم", "Tome of Eye"),
+        Triple("KEY", "کتاب کلید", "Tome of Key"),
+        Triple("CROWN", "کتاب تاج", "Tome of Crown")
+    )
+
+    fun labelFor(code: String): String =
+        books.firstOrNull { it.first == code }?.let { if (isFa) it.second else it.third } ?: code
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid.copy(alpha = 0.88f))
+            .padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = ManorCard),
+            border = BorderStroke(1.5.dp, TarnishedBrass),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(22.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Filled.AutoStories, contentDescription = null, tint = TarnishedBrass, modifier = Modifier.size(30.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = l10n(isFa, "معمای کتاب‌های نمادین کتابخانه", "Arcane Library Books Puzzle"),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = AgedParchment,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = l10n(
+                        isFa,
+                        "سه کتاب را به ترتیب شعرِ دفترچه کتابدار فشار دهید تا کلید زیرزمین آزاد شود.",
+                        "Press three leather tomes in the order of the Librarian's verse to release the Basement Key."
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AshFog,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    color = ObsidianVoid.copy(alpha = 0.75f),
+                    border = BorderStroke(1.dp, TarnishedBrass.copy(alpha = 0.6f)),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val orderText = if (selected.isEmpty()) {
+                        l10n(isFa, "ترتیب انتخاب‌شده: (هنوز کتابی انتخاب نشده)", "Selected Order: (None yet)")
+                    } else {
+                        selected.joinToString(" ← ") { labelFor(it) }
+                    }
+                    Text(
+                        text = orderText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TarnishedBrass,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    books.forEach { (code, faTitle, enTitle) ->
+                        val pickedIdx = selected.indexOf(code)
+                        OutlinedButton(
+                            onClick = {
+                                if (code !in selected && selected.size < 3) {
+                                    selected = selected + code
+                                    errorMsg = null
+                                    onBookTap()
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("library_book_$code"),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (pickedIdx >= 0) DeepBloodVelvet.copy(alpha = 0.7f) else ObsidianVoid.copy(alpha = 0.7f),
+                                contentColor = AgedParchment
+                            ),
+                            border = BorderStroke(1.dp, if (pickedIdx >= 0) CrimsonGlow else TarnishedBrass.copy(alpha = 0.6f))
+                        ) {
+                            Text(
+                                text = if (pickedIdx >= 0) {
+                                    "${pickedIdx + 1}. ${if (isFa) faTitle else enTitle}"
+                                } else {
+                                    if (isFa) faTitle else enTitle
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (errorMsg != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(errorMsg!!, style = MaterialTheme.typography.bodyMedium, color = CrimsonGlow, textAlign = TextAlign.Center)
+                }
+
+                if (hintIndex > 0) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = ObsidianVoid.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, WeatheredBorder),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = hints[hintIndex - 1],
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DustyIvory,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            selected = emptyList()
+                            errorMsg = null
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text(l10n(isFa, "پاک کردن", "Clear"), color = AshFog)
+                    }
+                    Button(
+                        onClick = {
+                            if (selected.size < 3) {
+                                errorMsg = l10n(isFa, "ابتدا سه کتاب را به ترتیب انتخاب کن.", "Select three books in order first.")
+                            } else if (!onSubmitSequence(selected)) {
+                                errorMsg = l10n(isFa, "کتاب‌ها به جای خود برگشتند... ترتیب اشتباه است.", "The tomes slide back... wrong sequence.")
+                                selected = emptyList()
+                            }
+                        },
+                        modifier = Modifier.weight(1.4f).height(48.dp).testTag("unlock_library_puzzle_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
+                    ) {
+                        Text(l10n(isFa, "فشردن کتاب‌ها", "Activate"))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(
+                        onClick = { if (hintIndex < hints.size) hintIndex += 1 },
+                        modifier = Modifier.testTag("library_puzzle_hint_button")
+                    ) {
+                        Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = TarnishedBrass, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (hintIndex < hints.size) {
+                                l10n(isFa, "راهنما (${hintIndex + 1}/3)", "Hint (${hintIndex + 1}/3)")
+                            } else {
+                                l10n(isFa, "همه راهنماها دیده شد", "All hints revealed")
+                            },
+                            color = TarnishedBrass
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text(l10n(isFa, "بستن", "Close"), color = AshFog)
+                    }
                 }
             }
         }
@@ -411,6 +662,7 @@ private fun LockDialColumn(
 
 @Composable
 fun PauseMenuOverlay(
+    isFa: Boolean,
     checkpointFa: String,
     onResume: () -> Unit,
     onReloadCheckpoint: () -> Unit,
@@ -434,15 +686,19 @@ fun PauseMenuOverlay(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("توقف بازی", style = MaterialTheme.typography.headlineMedium, color = AgedParchment)
-                Text("آخرین ذخیره: $checkpointFa", style = MaterialTheme.typography.labelSmall, color = TarnishedBrass)
+                Text(l10n(isFa, "توقف بازی", "Paused"), style = MaterialTheme.typography.headlineMedium, color = AgedParchment)
+                Text(
+                    text = l10n(isFa, "آخرین ذخیره: $checkpointFa", "Last Checkpoint: ${localizeCheckpoint(false, checkpointFa)}"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TarnishedBrass
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 Button(
                     onClick = onResume,
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("resume_game_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonRibbon, contentColor = AgedParchment)
                 ) {
-                    Text("ادامه بازی")
+                    Text(l10n(isFa, "ادامه بازی", "Resume"))
                 }
                 OutlinedButton(
                     onClick = onReloadCheckpoint,
@@ -450,7 +706,7 @@ fun PauseMenuOverlay(
                 ) {
                     Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("بازگشت به آخرین نقطه ذخیره")
+                    Text(l10n(isFa, "بازگشت به آخرین نقطه ذخیره", "Reload Checkpoint"))
                 }
                 OutlinedButton(
                     onClick = onOpenSettings,
@@ -458,13 +714,13 @@ fun PauseMenuOverlay(
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("تنظیمات")
+                    Text(l10n(isFa, "تنظیمات", "Settings"))
                 }
                 TextButton(
                     onClick = onReturnMainMenu,
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("ذخیره و بازگشت به منوی اصلی", color = AshFog)
+                    Text(l10n(isFa, "ذخیره و بازگشت به منوی اصلی", "Save & Main Menu"), color = AshFog)
                 }
             }
         }
@@ -473,6 +729,7 @@ fun PauseMenuOverlay(
 
 @Composable
 fun CaughtOverlay(
+    isFa: Boolean,
     onReloadCheckpoint: () -> Unit,
     onReturnMainMenu: () -> Unit
 ) {
@@ -489,13 +746,17 @@ fun CaughtOverlay(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "سایه به تو رسید...",
+                text = l10n(isFa, "سایه به تو رسید...", "The Shadow Caught You..."),
                 style = MaterialTheme.typography.headlineLarge,
                 color = CrimsonGlow,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "تاریکی لحظه‌ای همه‌جا را فرا گرفت. وقتی صدای قدم‌های سنگین نزدیک می‌شود، چراغ‌قوه را خاموش کن و داخل کمدها مخفی شو.",
+                text = l10n(
+                    isFa,
+                    "تاریکی لحظه‌ای همه‌جا را فرا گرفت. وقتی صدای قدم‌های سنگین نزدیک می‌شود، چراغ‌قوه را خاموش کن و داخل کمدها مخفی شو.",
+                    "Darkness closes in for a moment. When heavy footsteps draw near, switch off your flashlight and slip inside a wardrobe."
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 color = DustyIvory,
                 textAlign = TextAlign.Center
@@ -508,10 +769,10 @@ fun CaughtOverlay(
             ) {
                 Icon(Icons.Filled.Replay, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("تلاش دوباره از آخرین نقطه ذخیره")
+                Text(l10n(isFa, "تلاش دوباره از آخرین نقطه ذخیره", "Retry from Last Checkpoint"))
             }
             TextButton(onClick = onReturnMainMenu) {
-                Text("بازگشت به منوی اصلی", color = AshFog)
+                Text(l10n(isFa, "بازگشت به منوی اصلی", "Return to Main Menu"), color = AshFog)
             }
         }
     }
@@ -519,21 +780,24 @@ fun CaughtOverlay(
 
 @Composable
 fun VerticalSliceCompleteOverlay(
+    isFa: Boolean,
     endingPreview: EndingType?,
     mabelStatusHintFa: String,
+    discoveredNotesCount: Int = 0,
     onReplay: () -> Unit,
     onOpenCompanion: () -> Unit,
     onReturnMainMenu: () -> Unit
 ) {
+    val resolvedEnding = endingPreview ?: EndingType.THE_ESCAPE
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianVoid.copy(alpha = 0.93f))
-            .padding(24.dp),
+            .background(ObsidianVoid.copy(alpha = 0.95f))
+            .padding(22.dp),
         contentAlignment = Alignment.Center
     ) {
         Card(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = ManorCard),
             border = BorderStroke(1.5.dp, TarnishedBrass)
         ) {
@@ -546,18 +810,42 @@ fun VerticalSliceCompleteOverlay(
             ) {
                 Text("THE LOST EYE", style = MaterialTheme.typography.displayMedium, color = TarnishedBrass)
                 Text(
-                    text = "درِ کتابخانه گشوده شد — پایان نمونه قابل‌بازی فاز ۱",
-                    style = MaterialTheme.typography.titleLarge,
+                    text = resolvedEnding.title(isFa),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = CrimsonGlow,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = resolvedEnding.subtitle(isFa),
+                    style = MaterialTheme.typography.titleMedium,
                     color = AgedParchment,
                     textAlign = TextAlign.Center
                 )
                 HorizontalDivider(color = WeatheredBorder)
                 Text(
-                    text = "الی با موفقیت از اتاق خواب گریخت، از ناظر پنهان شد و به کمک میبل کلید کتابخانه را از شکاف باریک به دست آورد.",
+                    text = resolvedEnding.epilogue(isFa),
                     style = MaterialTheme.typography.bodyLarge,
                     color = DustyIvory,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
+                Surface(
+                    color = ObsidianVoid.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, WeatheredBorder),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = l10n(
+                            isFa,
+                            "یادداشت‌های کشف‌شده در عمارت: $discoveredNotesCount از ۵",
+                            "Manor Lore Notes Discovered: $discoveredNotesCount of 5"
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TarnishedBrass,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
                 if (mabelStatusHintFa.isNotBlank()) {
                     Surface(
                         color = DeepBloodVelvet.copy(alpha = 0.45f),
@@ -566,7 +854,7 @@ fun VerticalSliceCompleteOverlay(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "واکنش میبل: $mabelStatusHintFa",
+                            text = l10n(isFa, "واکنش پایانی میبل: $mabelStatusHintFa", "Mabel's Final Reaction: $mabelStatusHintFa"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AgedParchment,
                             modifier = Modifier.padding(12.dp),
@@ -574,15 +862,7 @@ fun VerticalSliceCompleteOverlay(
                         )
                     }
                 }
-                if (endingPreview != null) {
-                    Text(
-                        text = "مسیر داستانی فعلی بر اساس انتخاب‌های شما: ${endingPreview.titleFa}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TarnishedBrass,
-                        textAlign = TextAlign.Center
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onOpenCompanion,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -590,16 +870,22 @@ fun VerticalSliceCompleteOverlay(
                 ) {
                     Icon(Icons.Filled.Book, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("مرور سرنخ‌ها در اپ همراه (Companion)")
+                    Text(l10n(isFa, "مرور پرونده‌ها در اپ همراه (Companion)", "Review Files in Companion App"))
                 }
                 OutlinedButton(
                     onClick = onReplay,
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("شروع مجدد با انتخاب‌های دیگر")
+                    Text(
+                        if (resolvedEnding == EndingType.THE_LOOP) {
+                            l10n(isFa, "بیداری دوباره در اتاق خواب (آغاز چرخه)", "Wake Up Again in Bedroom (Restart Loop)")
+                        } else {
+                            l10n(isFa, "شروع مجدد برای کشف پایان‌های دیگر", "Replay to Unlock Other Endings")
+                        }
+                    )
                 }
                 TextButton(onClick = onReturnMainMenu) {
-                    Text("بازگشت به منوی اصلی", color = AshFog)
+                    Text(l10n(isFa, "بازگشت به منوی اصلی", "Return to Main Menu"), color = AshFog)
                 }
             }
         }

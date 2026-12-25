@@ -9,16 +9,21 @@ class HorrorShaderProgram {
 
     var uMvpMatrix: Int = -1
     var uModelMatrix: Int = -1
+    var uUvScale: Int = -1
     var uCameraPos: Int = -1
     var uFlashPos: Int = -1
     var uFlashDir: Int = -1
     var uFlashIntensity: Int = -1
-    var uSconce1Pos: Int = -1
-    var uSconce2Pos: Int = -1
-    var uSconceFlicker: Int = -1
+    var uLight1Pos: Int = -1
+    var uLight1Color: Int = -1
+    var uLight2Pos: Int = -1
+    var uLight2Color: Int = -1
+    var uLight3Pos: Int = -1
+    var uLight3Color: Int = -1
     var uBrightness: Int = -1
     var uFogDensity: Int = -1
     var uSpecularEnabled: Int = -1
+    var uRimStrength: Int = -1
     var uTintColor: Int = -1
     var uEmissive: Int = -1
     var uMabelVision: Int = -1
@@ -48,16 +53,21 @@ class HorrorShaderProgram {
 
         uMvpMatrix = GLES30.glGetUniformLocation(programId, "uMvpMatrix")
         uModelMatrix = GLES30.glGetUniformLocation(programId, "uModelMatrix")
+        uUvScale = GLES30.glGetUniformLocation(programId, "uUvScale")
         uCameraPos = GLES30.glGetUniformLocation(programId, "uCameraPos")
         uFlashPos = GLES30.glGetUniformLocation(programId, "uFlashPos")
         uFlashDir = GLES30.glGetUniformLocation(programId, "uFlashDir")
         uFlashIntensity = GLES30.glGetUniformLocation(programId, "uFlashIntensity")
-        uSconce1Pos = GLES30.glGetUniformLocation(programId, "uSconce1Pos")
-        uSconce2Pos = GLES30.glGetUniformLocation(programId, "uSconce2Pos")
-        uSconceFlicker = GLES30.glGetUniformLocation(programId, "uSconceFlicker")
+        uLight1Pos = GLES30.glGetUniformLocation(programId, "uLight1Pos")
+        uLight1Color = GLES30.glGetUniformLocation(programId, "uLight1Color")
+        uLight2Pos = GLES30.glGetUniformLocation(programId, "uLight2Pos")
+        uLight2Color = GLES30.glGetUniformLocation(programId, "uLight2Color")
+        uLight3Pos = GLES30.glGetUniformLocation(programId, "uLight3Pos")
+        uLight3Color = GLES30.glGetUniformLocation(programId, "uLight3Color")
         uBrightness = GLES30.glGetUniformLocation(programId, "uBrightness")
         uFogDensity = GLES30.glGetUniformLocation(programId, "uFogDensity")
         uSpecularEnabled = GLES30.glGetUniformLocation(programId, "uSpecularEnabled")
+        uRimStrength = GLES30.glGetUniformLocation(programId, "uRimStrength")
         uTintColor = GLES30.glGetUniformLocation(programId, "uTintColor")
         uEmissive = GLES30.glGetUniformLocation(programId, "uEmissive")
         uMabelVision = GLES30.glGetUniformLocation(programId, "uMabelVision")
@@ -98,6 +108,7 @@ layout(location = 2) in vec2 aTexCoord;
 
 uniform mat4 uMvpMatrix;
 uniform mat4 uModelMatrix;
+uniform vec2 uUvScale;
 
 out vec3 vWorldPos;
 out vec3 vNormal;
@@ -107,7 +118,7 @@ void main() {
     vec4 worldPos = uModelMatrix * vec4(aPosition, 1.0);
     vWorldPos = worldPos.xyz;
     vNormal = normalize(mat3(uModelMatrix) * aNormal);
-    vTexCoord = aTexCoord;
+    vTexCoord = aTexCoord * uUvScale;
     gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
 }
 """
@@ -124,25 +135,35 @@ uniform vec3 uCameraPos;
 uniform vec3 uFlashPos;
 uniform vec3 uFlashDir;
 uniform float uFlashIntensity;
-uniform vec3 uSconce1Pos;
-uniform vec3 uSconce2Pos;
-uniform float uSconceFlicker;
+uniform vec3 uLight1Pos;
+uniform vec3 uLight1Color;
+uniform vec3 uLight2Pos;
+uniform vec3 uLight2Color;
+uniform vec3 uLight3Pos;
+uniform vec3 uLight3Color;
 uniform float uBrightness;
 uniform float uFogDensity;
 uniform float uSpecularEnabled;
+uniform float uRimStrength;
 uniform vec3 uTintColor;
 uniform float uEmissive;
 uniform float uMabelVision;
 
 out vec4 fragColor;
 
-vec3 calcPointLight(vec3 lightPos, vec3 lightColor, float rangeFactor, vec3 norm, vec3 viewDir) {
+vec3 calcPointLight(vec3 lightPos, vec3 lightColor, vec3 norm, vec3 viewDir) {
     vec3 toLight = lightPos - vWorldPos;
     float dist = length(toLight);
     vec3 dir = toLight / max(dist, 0.001);
     float diff = max(dot(norm, dir), 0.0);
-    float atten = 1.0 / (1.0 + 0.35 * dist + rangeFactor * dist * dist);
-    return lightColor * diff * atten;
+    float atten = 1.0 / (1.0 + 0.22 * dist + 0.095 * dist * dist);
+    vec3 res = lightColor * (diff * 0.92 + 0.08) * atten;
+    if (uSpecularEnabled > 0.5 && diff > 0.0) {
+        vec3 h = normalize(dir + viewDir);
+        float spec = pow(max(dot(norm, h), 0.0), 28.0);
+        res += lightColor * spec * atten * 0.25;
+    }
+    return res;
 }
 
 void main() {
@@ -151,53 +172,56 @@ void main() {
     vec3 norm = normalize(vNormal);
     vec3 viewDir = normalize(uCameraPos - vWorldPos);
 
-    // Subtle gothic moonlight ambient so silhouettes remain readable even at 0% battery
+    // Subtle gothic moonlight ambient
     vec3 ambientColor = mix(vec3(0.11, 0.12, 0.16), vec3(0.18, 0.14, 0.24), uMabelVision);
     vec3 lighting = ambientColor * uBrightness;
 
-    // Warm antique bedroom candle + cold hallway lantern sconce
-    lighting += calcPointLight(uSconce1Pos, vec3(0.95, 0.62, 0.32) * (0.68 * uSconceFlicker), 0.22, norm, viewDir);
-    lighting += calcPointLight(uSconce2Pos, vec3(0.55, 0.65, 0.85) * 0.55, 0.16, norm, viewDir);
+    // 3 closest dynamic manor lights (candles, chandeliers, reading lamps, basement bulbs)
+    lighting += calcPointLight(uLight1Pos, uLight1Color, norm, viewDir);
+    lighting += calcPointLight(uLight2Pos, uLight2Color, norm, viewDir);
+    lighting += calcPointLight(uLight3Pos, uLight3Color, norm, viewDir);
 
-    // Dynamic Flashlight Spotlight Cone
+    // Dynamic Flashlight Spotlight (intense hotspot + soft wide spill)
     if (uFlashIntensity > 0.01) {
         vec3 toFlash = uFlashPos - vWorldPos;
         float dist = length(toFlash);
         vec3 lightDir = toFlash / max(dist, 0.001);
         float theta = dot(-lightDir, normalize(uFlashDir));
-        float innerCut = 0.945; // ~19 deg
-        float outerCut = 0.835; // ~33 deg
-        float cone = clamp((theta - outerCut) / (innerCut - outerCut), 0.0, 1.0);
-        float atten = 1.0 / (1.0 + 0.10 * dist + 0.038 * dist * dist);
+        float hotspot = clamp((theta - 0.90) / (0.965 - 0.90), 0.0, 1.0);
+        float spill = clamp((theta - 0.78) / (0.93 - 0.78), 0.0, 1.0) * 0.45;
+        float cone = max(hotspot, spill);
+        float atten = 1.0 / (1.0 + 0.08 * dist + 0.028 * dist * dist);
         float diff = max(dot(norm, lightDir), 0.0);
 
-        vec3 flashCol = vec3(1.0, 0.94, 0.80) * uFlashIntensity * cone * atten;
-        lighting += flashCol * (diff * 1.45 + 0.12);
+        vec3 flashCol = vec3(1.0, 0.94, 0.82) * uFlashIntensity * cone * atten;
+        lighting += flashCol * (diff * 1.55 + 0.14);
 
         if (uSpecularEnabled > 0.5 && diff > 0.0) {
             vec3 halfVec = normalize(lightDir + viewDir);
-            float spec = pow(max(dot(norm, halfVec), 0.0), 24.0);
-            lighting += flashCol * spec * 0.22;
+            float spec = pow(max(dot(norm, halfVec), 0.0), 32.0);
+            lighting += flashCol * spec * 0.30;
         }
     }
 
-    vec3 litColor = albedo * lighting + albedo * uEmissive;
+    // Cinematic Fresnel rim lighting for realistic 3D characters in darkness
+    float fresnel = pow(1.0 - max(dot(norm, viewDir), 0.0), 2.8);
+    vec3 rimCol = mix(vec3(0.42, 0.48, 0.62), vec3(0.85, 0.22, 0.32), uMabelVision) * fresnel * uRimStrength;
 
-    // Mabel Eye Vision atmospheric color shift
+    vec3 litColor = albedo * lighting + albedo * uEmissive + rimCol;
+
     if (uMabelVision > 0.01) {
         float luma = dot(litColor, vec3(0.299, 0.587, 0.114));
-        vec3 eerieTint = vec3(luma * 0.88, luma * 0.82, luma * 1.05);
-        litColor = mix(litColor, mix(eerieTint, litColor, 0.48), uMabelVision);
+        vec3 eerieTint = vec3(luma * 0.88, luma * 0.80, luma * 1.06);
+        litColor = mix(litColor, mix(eerieTint, litColor, 0.46), uMabelVision);
     }
 
-    // Gothic Exponential Distance Fog
+    // Atmospheric Gothic Distance Fog
     float camDist = length(uCameraPos - vWorldPos);
-    float fogFactor = exp(-pow(camDist * uFogDensity, 1.85));
+    float fogFactor = exp(-pow(camDist * uFogDensity, 1.8));
     fogFactor = clamp(fogFactor, 0.0, 1.0);
-    vec3 fogColor = mix(vec3(0.028, 0.025, 0.036), vec3(0.055, 0.022, 0.035), uMabelVision);
+    vec3 fogColor = mix(vec3(0.026, 0.024, 0.036), vec3(0.055, 0.020, 0.034), uMabelVision);
 
-    vec3 finalRgb = mix(fogColor, litColor, fogFactor);
-    fragColor = vec4(finalRgb, 1.0);
+    fragColor = vec4(mix(fogColor, litColor, fogFactor), 1.0);
 }
 """
     }
