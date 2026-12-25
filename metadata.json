@@ -1,0 +1,6 @@
+{
+  "name": "THE LOST EYE",
+  "description": "بازی سه‌بعدی ترس روان‌شناختی اول‌شخص چشم گمشده (Vertical Slice قابل‌بازی) به همراه بخش همراه فارسی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

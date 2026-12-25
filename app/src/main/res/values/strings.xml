@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">THE LOST EYE</string>
+    <string name="app_subtitle_fa">چشم گمشده</string>
+    <string name="menu_start_game">شروع بازی</string>
+    <string name="menu_continue_game">ادامه بازی</string>
+    <string name="menu_chapter_select">انتخاب مرحله</string>
+    <string name="menu_companion">اپ همراه (Companion)</string>
+    <string name="menu_settings">تنظیمات</string>
+    <string name="menu_controls">راهنمای کنترل‌ها</string>
+    <string name="menu_about">درباره بازی</string>
+    <string name="menu_exit">خروج</string>
+    <string name="hud_interact_prompt">برای تعامل لمس کنید</string>
+    <string name="hud_pause">توقف</string>
+    <string name="hud_mabel_mode">حالت کنترل میبل</string>
+    <string name="hud_return_to_lily">بازگشت به الی</string>
+    <string name="hud_hiding">مخفی شده‌اید</string>
+    <string name="hud_exit_hiding">خروج از مخفیگاه</string>
+    <string name="cd_menu_background">نمای تاریک راهروی عمارت گوتیک چشم گمشده</string>
+    <string name="cd_character_lily">تصویر الی، شخصیت اصلی بازی چشم گمشده</string>
+    <string name="cd_character_mabel">تصویر عروسک مرموز میبل با پاپیون زرشکی</string>
+    <string name="cd_character_watcher">تصویر شبح بلندقد ناظر در انتهای راهرو</string>
+</resources>
